@@ -79,6 +79,8 @@ data class AppConfig(
     val keys: List<SshKey> = emptyList(),
     val appearance: Appearance = Appearance(),
     val lxcDocker: List<LxcDocker> = emptyList(),
+    /** Off: screenshots, screen recordings and the recents preview are blocked (FLAG_SECURE). */
+    val allowScreenshots: Boolean = false,
 ) {
     /**
      * SSH host that *is* a given Proxmox node. An explicit (cluster, node) link wins. Links without a

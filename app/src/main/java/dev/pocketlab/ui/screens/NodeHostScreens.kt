@@ -175,7 +175,7 @@ fun HostScreen(hostId: String) {
         }
         if (host.dockerEnabled) item {
             SectionTitle("Containers")
-            st?.dockerError?.let { ErrorCard(it) }
+            st?.dockerError?.let { ErrorCard(it, if (st.dockerMissing) "Turn off" to { lab.turnOffDocker(hostId) } else null) }
             val cs = st?.containers.orEmpty()
             LabCard {
                 if (cs.isEmpty()) Text(if (st?.dockerError != null) "Docker unavailable." else "No containers.", Modifier.padding(16.dp), color = t.textDim)
