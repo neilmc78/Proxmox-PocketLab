@@ -90,6 +90,32 @@ class ReviewFixesTest {
         assertTrue(cfg.copy(hosts = emptyList()).lxcDockerHosts().isEmpty())
     }
 
+    /** "docker: command not found" is recognised as Docker missing, other failures aren't. */
+    @Test fun dockerMissingIsRecognised() {
+        fun r(exit: Int?, err: String) = dev.pocketlab.ssh.ExecResult(exit, "", err)
+        assertTrue(dev.pocketlab.docker.dockerMissing(r(127, "bash: line 1: docker: command not found")))
+        assertTrue(dev.pocketlab.docker.dockerMissing(r(1, "sh: 1: docker: not found")))
+        assertTrue(dev.pocketlab.docker.dockerMissing(r(1, "lxc-attach: 121: attach.c: lxc_attach_run_command: Failed to exec \"docker\"")))
+        assertFalse(dev.pocketlab.docker.dockerMissing(r(1, "permission denied while trying to connect to the Docker daemon socket")))
+        assertFalse(dev.pocketlab.docker.dockerMissing(r(1, "Cannot connect to the Docker daemon. Is the docker daemon running?")))
+    }
+
+    /** "Turn off" clears the host's own switch, or the LXC's Docker entry for an LXC reached through its node. */
+    @Test fun turnOffDocker() {
+        val store = SecureStore(file) { key }
+        val host = SshHost(id = "s", name = "scryer", address = "10.0.0.7", username = "root", dockerEnabled = true)
+        val node = SshHost(id = "n", name = "pve", address = "10.0.0.1", username = "root", proxmoxNode = "pve", dockerEnabled = false)
+        store.update { AppConfig(clusters = listOf(ProxmoxCluster(id = "c", name = "lab", baseUrl = "https://x", tokenId = "a@pve!b", tokenSecret = "s")),
+            hosts = listOf(host, node), lxcDocker = listOf(dev.pocketlab.data.LxcDocker("c", 121, "pve", "web"))) }
+        val lab = Lab(store)
+        lab.turnOffDocker("s")
+        assertFalse(store.config.value.hosts.first { it.id == "s" }.dockerEnabled)
+        assertEquals(1, store.config.value.lxcDocker.size)
+        lab.turnOffDocker(AppConfig.lxcDockerId("c", 121))
+        assertTrue(store.config.value.lxcDocker.isEmpty())
+        assertFalse(store.config.value.allowScreenshots)                       // screenshots stay blocked unless turned on
+    }
+
     private val key = SecretKeySpec(ByteArray(32) { 3 }, "AES")
     private val dir = File.createTempFile("store", "").apply { delete(); mkdirs() }
     private val file = File(dir, "config.enc")

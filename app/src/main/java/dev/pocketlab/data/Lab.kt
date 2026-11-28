@@ -34,6 +34,8 @@ data class HostState(
     val containers: List<Container> = emptyList(),
     val error: String? = null,
     val dockerError: String? = null,
+    /** Docker is switched on for this host but isn't installed there: offer to switch it off. */
+    val dockerMissing: Boolean = false,
     val hostKey: HostKeyException? = null,
     val loaded: Boolean = false,
     /** The host asks for its password each time, so it isn't polled (no stats, no Docker). */
@@ -143,14 +145,26 @@ class Lab(val store: SecureStore) {
             val stats = async { if (h.pctVmid != null) null else runCatching { HostStatsProbe.probe(h, keys) }.getOrNull() }
             val docker = async {
                 if (!h.dockerEnabled) emptyList<Container>() to null
-                else try { DockerClient(h, keys).list() to null } catch (e: Exception) { emptyList<Container>() to (e.message ?: e.javaClass.simpleName) }
+                else try { DockerClient(h, keys).list() to null } catch (e: Exception) { emptyList<Container>() to e }
             }
             val (containers, dockerErr) = docker.await()
-            HostState(stats.await(), containers, dockerError = dockerErr, loaded = true)
+            HostState(stats.await(), containers, dockerError = dockerErr?.let { it.message ?: it.javaClass.simpleName },
+                dockerMissing = dockerErr is dev.pocketlab.docker.DockerMissingException, loaded = true)
         }
     }
 
     fun forgetConnections() = SshPool.dropAll()
+
+    /** Stops looking for Docker on this host: its own switch, or for an LXC reached through its node, that LXC's. */
+    fun turnOffDocker(hostId: String) {
+        store.update { c ->
+            c.copy(
+                hosts = c.hosts.map { if (it.id == hostId) it.copy(dockerEnabled = false) else it },
+                lxcDocker = c.lxcDocker.filterNot { AppConfig.lxcDockerId(it.clusterId, it.vmid) == hostId },
+            )
+        }
+        _snap.update { s -> s.copy(hosts = s.hosts[hostId]?.let { s.hosts + (hostId to it.copy(containers = emptyList(), dockerError = null, dockerMissing = false)) } ?: s.hosts) }
+    }
 
     /** For UI tests only. */
     internal fun setSnapshotForTest(s: LabSnapshot) { _snap.value = s }

@@ -28,6 +28,13 @@ data class Container(
     val key get() = "$hostId/$id"
 }
 
+/** Docker isn't installed where we looked (or isn't on the PATH of a non-interactive shell). */
+class DockerMissingException(where: String) : IOException("Docker isn't installed on $where.")
+
+/** "bash: line 1: docker: command not found", "sh: 1: docker: not found", exit 127, or lxc-attach failing to exec it. */
+internal fun dockerMissing(r: dev.pocketlab.ssh.ExecResult): Boolean =
+    r.exit == 127 || Regex("""docker: (command )?not found|[Ff]ailed to exec "?docker|exec: "?docker"?: executable file not found""").containsMatchIn(r.stderr)
+
 class DockerClient(private val host: SshHost, private val keys: List<SshKey>) {
     private val json = Json { ignoreUnknownKeys = true }
     /**
@@ -42,6 +49,7 @@ class DockerClient(private val host: SshHost, private val keys: List<SshKey>) {
 
     suspend fun list(): List<Container> {
         val r = SshPool.exec(host, keys, "$docker ps -a --no-trunc --format '{{json .}}'")
+        if (!r.ok && dockerMissing(r)) throw DockerMissingException(host.name)
         if (!r.ok) throw IOException(r.stderr.ifBlank { "docker ps failed (exit ${r.exit})" }.trim())
         return r.stdout.lineSequence().filter { it.isNotBlank() }.map { line ->
             val o = json.parseToJsonElement(line).jsonObject
@@ -65,6 +73,13 @@ class DockerClient(private val host: SshHost, private val keys: List<SshKey>) {
 
     fun logs(id: String, tail: Int = 500): Flow<String> =
         SshPool.stream(host, keys, "$docker logs --follow --timestamps --tail $tail ${shq(id)}")
+
+    /** Whether the docker command exists here (sudo isn't needed to find it). Null if that couldn't be checked. */
+    suspend fun installed(): Boolean? = runCatching {
+        val bin = if (host.pctVmid != null) docker.removeSuffix("docker") + "sh -c 'command -v docker'" else "command -v docker"
+        val r = SshPool.exec(host, keys, bin, timeoutSec = 15)
+        when { r.ok -> true; r.exit == 1 || r.exit == 127 || dockerMissing(r) -> false; else -> null }
+    }.getOrNull()
 
     fun execCommand(id: String) = "$docker exec -it ${shq(id)} sh -c 'command -v bash >/dev/null && exec bash || exec sh'"
 }

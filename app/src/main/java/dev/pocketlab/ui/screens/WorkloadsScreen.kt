@@ -131,7 +131,9 @@ fun WorkloadsScreen(initialFilter: String) {
                     CountPill(cs.size)
                 }
                 Text(if (h.pctVmid != null) "Docker · in LXC ${h.pctVmid}, via ${h.address}" else "Docker · over SSH", color = t.textDim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 10.dp))
-                (st.error ?: st.dockerError)?.let { ErrorCard(it) }
+                st.error?.let { ErrorCard(it) } ?: st.dockerError?.let {
+                    ErrorCard(it, if (st.dockerMissing) "Turn off" to { lab.turnOffDocker(h.id) } else null)
+                }
                 if (cs.isNotEmpty()) LabCard(Modifier.padding(bottom = 12.dp)) {
                     cs.forEachIndexed { i, c ->
                         if (i > 0) Divider()

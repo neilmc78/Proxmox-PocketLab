@@ -338,14 +338,19 @@ fun EditHostScreen(id: String?, prefill: HostPrefill = HostPrefill()) {
 
     fun testAndSave() = scope.launch {
         busy = true; error = null
-        val h = build()
+        var h = build()
         try {
             val probe = if (auth == SshAuthType.PROMPT) h.copy(password = password) else h
             withContext(Dispatchers.IO) { SshPool.open(probe, lab.config.keys).close() }
+            // Docker left on its default: keep it only if docker is actually there, so a host without
+            // it doesn't show "docker: command not found" from then on. A switch the user set is kept.
+            val noDocker = dockerChoice == null && h.dockerEnabled &&
+                dev.pocketlab.docker.DockerClient(h, lab.config.keys).installed() == false
+            if (noDocker) h = h.copy(dockerEnabled = false)
             lab.store.update { c -> c.copy(hosts = c.hosts.filterNot { it.id == h.id } + h) }
             SshPool.drop(h.id)
             lab.refreshHost(h.id)
-            snackbar.showSnackbar("Connected to ${h.name}")
+            snackbar.showSnackbar("Connected to ${h.name}" + if (noDocker) " · no Docker there, so it's off" else "")
             nav.popBackStack()
         } catch (e: HostKeyException) {
             trust = e

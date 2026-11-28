@@ -173,6 +173,21 @@ fun SettingsScreen() {
                         color = t.textDim, style = MaterialTheme.typography.bodyMedium,
                     )
                 }
+                Divider()
+                val devBuild = dev.pocketlab.isDevBuild(ctx.packageName)
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Allow screenshots")
+                        Text(
+                            if (devBuild) "Always on in Pocketlab Dev."
+                            else "Off hides the app from screenshots, screen recordings and the recent apps preview. Turn on to capture something, then off again.",
+                            color = t.textDim, style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    androidx.compose.material3.Switch(devBuild || cfg.allowScreenshots, enabled = !devBuild,
+                        onCheckedChange = { on -> lab.store.update { it.copy(allowScreenshots = on) } })
+                }
             }
             SectionTitle("About")
             Text("Pocketlab $version · open source, built for you.", color = t.textDim)
