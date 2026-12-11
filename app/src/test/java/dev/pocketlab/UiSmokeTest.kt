@@ -309,7 +309,7 @@ class UiSmokeTest {
         compose.onNodeWithText("CPU 2%   Mem 62%").assertExists()                    // VM: Proxmox doesn't report its disk use
         compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("local-lvm"))
         snap("12b-node-storage")
-        compose.onNodeWithText("Root disk").assertExists()
+        compose.onNodeWithText("Root disk").assertDoesNotExist()                     // same as "local": not repeated
         compose.onNodeWithText("nfs · shared").assertExists()
     }
 

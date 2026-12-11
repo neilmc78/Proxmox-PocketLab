@@ -134,7 +134,9 @@ fun NodeScreen(clusterId: String, nodeName: String) {
             SectionTitle("Storage")
             LabCard {
                 var first = true
-                if (node.maxDisk > 0) {
+                // "local" is usually a folder on the root disk: same numbers, so the root disk row would repeat it.
+                val rootIsStorage = node.storages.any { it.total == node.maxDisk && it.used == node.disk }
+                if (node.maxDisk > 0 && !rootIsStorage) {
                     StorageRow("Root disk", "Node's own filesystem", node.disk, node.maxDisk)
                     first = false
                 }
