@@ -13,7 +13,12 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "dev.pocketlab"
-    compileSdk = 37
+    // Compose 1.13 (BOM 2026.11) needs API 37.1 to compile against. Compile-time only: target and min stay put.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.pocketlab"
