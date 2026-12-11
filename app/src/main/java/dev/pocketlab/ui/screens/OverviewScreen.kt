@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.pocketlab.ui.LocalNav
 import dev.pocketlab.ui.Routes
+import dev.pocketlab.ui.components.bytes
+import dev.pocketlab.ui.components.pct
 import dev.pocketlab.ui.components.Divider
 import dev.pocketlab.ui.components.Health
 import dev.pocketlab.ui.components.LabCard
@@ -72,6 +74,13 @@ fun OverviewScreen() {
             st?.nodes?.filter { !it.online }?.forEach { add(Attention(it.name, "Node offline", Health.BAD, Routes.node(cl.id, it.name))) }
             st?.nodes?.filter { it.online && it.maxMem > 0 && it.mem.toDouble() / it.maxMem > 0.92 }
                 ?.forEach { add(Attention(it.name, "Memory above 92%", Health.WARN, Routes.node(cl.id, it.name))) }
+            // Storage counted once even when shared (an NFS share is listed under every node).
+            st?.nodes?.filter { it.online }?.flatMap { n -> n.storages.map { n.name to it } }?.distinctBy { (n, s) -> if (s.shared) s.name else "$n/${s.name}" }
+                ?.filter { (_, s) -> (s.fraction ?: 0.0) >= DISK_WARN }
+                ?.forEach { (n, s) -> add(Attention(s.name, "Storage ${pct(s.fraction!!)} full · ${bytes(s.used)} of ${bytes(s.total)}", Health.WARN, Routes.node(cl.id, n))) }
+            st?.guests?.filter { (it.diskFraction ?: 0.0) >= DISK_WARN }?.forEach {
+                add(Attention(it.name, "Disk ${pct(it.diskFraction!!)} full · ${bytes(it.disk)} of ${bytes(it.maxDisk)}", Health.WARN, Routes.guest(cl.id, it.node, it.type.api, it.vmid)))
+            }
         }
         cfg.allHosts().forEach { h ->
             val st = snap.hosts[h.id]

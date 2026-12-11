@@ -109,7 +109,7 @@ fun WorkloadsScreen(initialFilter: String) {
                                     if (g.template) append(" · template")
                                     g.tags.forEach { append(" · $it") }
                                 },
-                                metrics = if (g.running) "CPU ${pct(g.cpu)}   Mem ${pct(g.mem.toDouble() / g.maxMem.coerceAtLeast(1))}" else null,
+                                metrics = guestMetrics(g),
                                 health = g.health(), status = g.statusText(),
                             ) { nav.navigate(Routes.guest(g.clusterId, g.node, g.type.api, g.vmid)) }
                         }
@@ -188,3 +188,12 @@ fun WorkloadRow(title: String, subtitle: String, metrics: String?, health: Healt
 }
 
 private fun mutableStateOfString(v: String) = androidx.compose.runtime.mutableStateOf(v)
+
+/** Disk or storage this full gets a warning. */
+const val DISK_WARN = 0.9
+
+/** The one-line usage shown under a guest in lists: CPU, memory and, for LXCs, root disk. */
+fun guestMetrics(g: PveGuest): String? {
+    if (!g.running) return null
+    return "CPU ${pct(g.cpu)}   Mem ${pct(g.mem.toDouble() / g.maxMem.coerceAtLeast(1))}" + (g.diskFraction?.let { "   Disk ${pct(it)}" } ?: "")
+}

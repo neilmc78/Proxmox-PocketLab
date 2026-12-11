@@ -209,6 +209,17 @@ fun GuestScreen(clusterId: String, node: String, type: String, vmid: Int) {
                     MetricCard("Memory", if (g.running) pct(memFrac) else "–", mem,
                         { "${pct(mem.second[it])} · ${bytes((mem.second[it] * g.maxMem).toLong())}" }, Modifier.weight(1f))
                 }
+                g.diskFraction?.let { f ->
+                    Spacer(Modifier.height(12.dp))
+                    LabCard {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Disk", color = t.textDim, style = MaterialTheme.typography.bodyMedium)
+                            Text("${pct(f)} · ${bytes(g.disk)} of ${bytes(g.maxDisk)}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            dev.pocketlab.ui.components.UsageBar(f.toFloat(), Modifier.fillMaxWidth())
+                        }
+                    }
+                }
                 if (g.type == GuestType.QEMU && g.running && g.maxMem > 0 && g.mem >= g.maxMem * 0.99)
                     Text("Memory at 100% usually means the QEMU guest agent / ballooning isn't reporting; Proxmox then counts all assigned RAM as used.",
                         color = t.textDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))

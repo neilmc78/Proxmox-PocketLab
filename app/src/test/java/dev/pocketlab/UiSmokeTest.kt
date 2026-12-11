@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsSelected
@@ -28,6 +29,7 @@ import dev.pocketlab.docker.Container
 import dev.pocketlab.proxmox.GuestType
 import dev.pocketlab.proxmox.PveGuest
 import dev.pocketlab.proxmox.PveNode
+import dev.pocketlab.proxmox.PveStorage
 import dev.pocketlab.ssh.HostStats
 import dev.pocketlab.ui.PocketlabRoot
 import dev.pocketlab.ui.Routes
@@ -71,14 +73,19 @@ class UiSmokeTest {
             clusters = mapOf("c1" to ClusterState(
                 nodes = listOf(
                     PveNode("c1", "pve1", true, 0.01, 8, 5_600_000_000, 16_000_000_000, 900000),
-                    PveNode("c1", "pve2", true, 0.04, 8, 7_700_000_000, 16_000_000_000, 900000),
+                    PveNode("c1", "pve2", true, 0.04, 8, 7_700_000_000, 16_000_000_000, 900000, disk = 9_800_000_000, maxDisk = 30_000_000_000,
+                        storages = listOf(
+                            PveStorage("local", "pve2", "dir", 9_800_000_000, 30_000_000_000, shared = false, available = true),
+                            PveStorage("local-lvm", "pve2", "lvmthin", 120_000_000_000, 400_000_000_000, shared = false, available = true),
+                            PveStorage("nas", "pve2", "nfs", 1_880_000_000_000, 2_000_000_000_000, shared = true, available = true),
+                        )),
                     PveNode("c1", "pve3", false, 0.0, 8, 0, 16_000_000_000, 0),
                 ),
                 guests = listOf(
                     g("pve1", 201, "linux", GuestType.QEMU, "running", 0.4),
                     g("pve1", 204, "snaptest", GuestType.QEMU, "stopped", 0.0, 0.0),
                     g("pve2", 202, "docker-vm", GuestType.QEMU, "running", 0.63),
-                    g("pve2", 301, "pihole", GuestType.LXC, "running", 0.1),
+                    g("pve2", 301, "pihole", GuestType.LXC, "running", 0.1).copy(disk = 3_400_000_000, maxDisk = 8_000_000_000),
                 ),
                 loaded = true,
             )),
@@ -296,7 +303,25 @@ class UiSmokeTest {
         assertTrue(!clip.contains("user add"))
     }
 
-    @Test fun node() = shoot("12-node", open = Routes.node("c1", "pve2"))
+    @Test fun node() {
+        shoot("12-node", open = Routes.node("c1", "pve2"))
+        compose.onNodeWithText("CPU 2%   Mem 9%   Disk 42%").assertExists()          // LXC: disk in the guest row
+        compose.onNodeWithText("CPU 2%   Mem 62%").assertExists()                    // VM: Proxmox doesn't report its disk use
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("local-lvm"))
+        snap("12b-node-storage")
+        compose.onNodeWithText("Root disk").assertDoesNotExist()                     // same as "local": not repeated
+        compose.onNodeWithText("nfs · shared").assertExists()
+    }
+
+    @Test fun lxcDisk() {
+        shoot("3c-lxc-disk", open = Routes.guest("c1", "pve2", "lxc", 301))
+        compose.onNodeWithText("42% · 3.2 GiB of 7.5 GiB").assertExists()
+    }
+
+    @Test fun fullStorageNeedsAttention() {
+        shoot("1-overview")
+        compose.onNodeWithText("Storage 94% full · 1.7 TiB of 1.8 TiB").assertExists()
+    }
 
     @Test fun guestPowerSheetAndConfirm() {
         shoot("13-guest-power", open = Routes.guest("c1", "pve2", "qemu", 202))
