@@ -33,7 +33,25 @@ data class PveNode(
     val mem: Long,
     val maxMem: Long,
     val uptime: Long,
+    /** The node's root filesystem. */
+    val disk: Long = 0,
+    val maxDisk: Long = 0,
+    /** Storages this node sees (needs Datastore.Audit, which PVEAuditor has); empty without it. */
+    val storages: List<PveStorage> = emptyList(),
 )
+
+/** One storage as seen from one node: local-lvm, an NFS share (shared = true, listed on each node), … */
+data class PveStorage(
+    val name: String,
+    val node: String,
+    val type: String,
+    val used: Long,
+    val total: Long,
+    val shared: Boolean,
+    val available: Boolean,
+) {
+    val fraction: Double? get() = if (available && total > 0) used.toDouble() / total else null
+}
 
 data class PveGuest(
     val clusterId: String,
@@ -49,8 +67,13 @@ data class PveGuest(
     val uptime: Long,
     val tags: List<String>,
     val template: Boolean,
+    /** Bytes used / size of the root disk. Proxmox reports usage for running LXCs only: a VM's is always 0. */
+    val disk: Long = 0,
+    val maxDisk: Long = 0,
 ) {
     val running get() = status == "running"
+    /** Root disk usage, when Proxmox knows it (running LXCs). */
+    val diskFraction: Double? get() = if (type == GuestType.LXC && running && maxDisk > 0) disk.toDouble() / maxDisk else null
     val key get() = "$clusterId/$node/${type.api}/$vmid"
 }
 
@@ -98,6 +121,7 @@ class ProxmoxClient(private val cluster: ProxmoxCluster) {
         val arr = call("GET", "/cluster/resources").jsonArray
         val nodes = mutableListOf<PveNode>()
         val guests = mutableListOf<PveGuest>()
+        val storages = mutableListOf<PveStorage>()
         for (e in arr) {
             val o = e.jsonObject
             when (o.str("type")) {
@@ -107,6 +131,15 @@ class ProxmoxClient(private val cluster: ProxmoxCluster) {
                     online = o.str("status") == "online",
                     cpu = o.dbl("cpu"), maxCpu = o.lng("maxcpu").toInt(),
                     mem = o.lng("mem"), maxMem = o.lng("maxmem"), uptime = o.lng("uptime"),
+                    disk = o.lng("disk"), maxDisk = o.lng("maxdisk"),
+                )
+                "storage" -> storages += PveStorage(
+                    name = o.str("storage") ?: "?",
+                    node = o.str("node") ?: "?",
+                    type = o.str("plugintype") ?: "",
+                    used = o.lng("disk"), total = o.lng("maxdisk"),
+                    shared = o.lng("shared") == 1L,
+                    available = o.str("status") == "available",
                 )
                 "qemu", "lxc" -> guests += PveGuest(
                     clusterId = cluster.id,
@@ -119,10 +152,12 @@ class ProxmoxClient(private val cluster: ProxmoxCluster) {
                     mem = o.lng("mem"), maxMem = o.lng("maxmem"), uptime = o.lng("uptime"),
                     tags = o.str("tags")?.split(';', ',', ' ')?.filter { it.isNotBlank() } ?: emptyList(),
                     template = o.lng("template") == 1L,
+                    disk = o.lng("disk"), maxDisk = o.lng("maxdisk"),
                 )
             }
         }
-        return nodes.sortedBy { it.name } to guests.sortedWith(compareBy({ it.node }, { it.vmid }))
+        val byNode = storages.sortedBy { it.name }.groupBy { it.node }
+        return nodes.map { it.copy(storages = byNode[it.name].orEmpty()) }.sortedBy { it.name } to guests.sortedWith(compareBy({ it.node }, { it.vmid }))
     }
 
     private fun gp(g: PveGuest) = "/nodes/${enc(g.node)}/${g.type.api}/${g.vmid}"

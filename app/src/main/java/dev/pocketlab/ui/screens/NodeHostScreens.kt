@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import dev.pocketlab.ui.components.TopBar
 import dev.pocketlab.ui.components.TrustDialog
+import dev.pocketlab.ui.components.UsageBar
 import dev.pocketlab.ui.components.bytes
 import dev.pocketlab.ui.components.pct
 import dev.pocketlab.ui.components.uptime
@@ -123,11 +125,44 @@ fun NodeScreen(clusterId: String, nodeName: String) {
                 guests.forEachIndexed { i, g ->
                     if (i > 0) Divider()
                     WorkloadRow(g.name, "${g.type.label} ${g.vmid}" + g.tags.joinToString("") { " · $it" },
-                        if (g.running) "CPU ${pct(g.cpu)}   Mem ${pct(g.mem.toDouble() / g.maxMem.coerceAtLeast(1))}" else null,
+                        guestMetrics(g),
                         g.health(), g.statusText()) { nav.navigate(Routes.guest(clusterId, nodeName, g.type.api, g.vmid)) }
                 }
             }
         }
+        if (node != null && (node.maxDisk > 0 || node.storages.isNotEmpty())) item {
+            SectionTitle("Storage")
+            LabCard {
+                var first = true
+                if (node.maxDisk > 0) {
+                    StorageRow("Root disk", "Node's own filesystem", node.disk, node.maxDisk)
+                    first = false
+                }
+                node.storages.forEach { s ->
+                    if (!first) Divider()
+                    first = false
+                    StorageRow(s.name, listOfNotNull(s.type.ifBlank { null }, "shared".takeIf { s.shared }, "unavailable".takeIf { !s.available }).joinToString(" · "),
+                        s.used, s.total.takeIf { s.available } ?: 0)
+                }
+            }
+        }
+    }
+}
+
+/** Name and type on the left, "used of total" and a bar on the right; turns warning at 90%. */
+@Composable
+private fun StorageRow(name: String, detail: String, used: Long, total: Long) {
+    val t = LocalTones.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(name, fontWeight = FontWeight.SemiBold)
+                if (detail.isNotBlank()) Text(detail, color = t.textDim, style = MaterialTheme.typography.bodySmall)
+            }
+            if (total > 0) Text("${bytes(used)} of ${bytes(total)} · ${pct(used.toDouble() / total)}",
+                color = if (used.toDouble() / total >= DISK_WARN) t.warn else t.textDim, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (total > 0) { Spacer(Modifier.height(8.dp)); UsageBar((used.toDouble() / total).toFloat(), Modifier.fillMaxWidth()) }
     }
 }
 
