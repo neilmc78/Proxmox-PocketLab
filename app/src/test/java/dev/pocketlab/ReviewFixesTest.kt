@@ -116,6 +116,57 @@ class ReviewFixesTest {
         assertFalse(store.config.value.allowScreenshots)                       // screenshots stay blocked unless turned on
     }
 
+    /** Tailscale IPs in tags: only 100.64.0.0/10; a name with two different IPs is ambiguous and left out. */
+    @Test fun tailscaleTags() {
+        val R = dev.pocketlab.net.Reach
+        assertEquals("100.101.102.103", R.tailscaleIp("100.101.102.103"))
+        assertNull(R.tailscaleIp("192.168.68.20"))
+        assertNull(R.tailscaleIp("100.200.1.1"))                // outside 100.64/10
+        assertNull(R.tailscaleIp("lab"))
+        assertNull(R.tailscaleIp("100.64.1.300"))
+        val m = R.taggedFrom(listOf("Scryer" to listOf("lab", "100.70.1.2"), "web" to listOf("100.70.1.3"), "web" to listOf("100.70.1.4"), "db" to listOf("db")))
+        assertEquals(mapOf("scryer" to "100.70.1.2"), m)
+    }
+
+    /** The node at a cluster's address takes the cluster's Tailscale host, so it isn't typed twice. */
+    @Test fun clusterAwayHosts() {
+        val m = dev.pocketlab.net.Reach.awayHosts(listOf(
+            "https://192.168.68.10:8006" to "https://100.106.0.71:8006",
+            "https://pve2.lan:8006" to "https://pve2.tail1234.ts.net:8006",
+            "https://10.0.0.5:8006" to null))
+        assertEquals(mapOf("192.168.68.10" to "100.106.0.71", "pve2.lan" to "pve2.tail1234.ts.net"), m)
+    }
+
+    /** Which address goes first in each Tailscale routing mode. */
+    @Test fun routingOrder() {
+        val R = dev.pocketlab.net.Reach
+        val before = R.mode
+        try {
+            R.reset()
+            R.mode = { dev.pocketlab.net.TailscaleMode.AUTO }
+            assertEquals(listOf("home" to false), R.order("x", "home", null))
+            assertEquals(listOf("home" to false, "ts" to true), R.order("x", "home", "ts"))
+            R.answered("x", viaAway = true)
+            assertEquals(listOf("ts" to true, "home" to false), R.order("x", "home", "ts"))   // remembered
+            R.reset()                                                                         // new network
+            assertEquals("home", R.order("x", "home", "ts").first().first)
+            R.mode = { dev.pocketlab.net.TailscaleMode.HOME }
+            assertEquals(listOf("home" to false), R.order("x", "home", "ts"))
+            R.mode = { dev.pocketlab.net.TailscaleMode.TAILSCALE }
+            assertEquals(listOf("ts" to true, "home" to false), R.order("x", "home", "ts"))
+        } finally { R.mode = before; R.reset() }
+    }
+
+    /** Only failures that never reached the server move on to the other address. */
+    @Test fun unreachableIsOnlyConnectFailures() {
+        val R = dev.pocketlab.net.Reach
+        assertTrue(R.unreachable(java.net.ConnectException("Connection refused")))
+        assertTrue(R.unreachable(java.io.IOException("wrapped", java.net.NoRouteToHostException())))
+        assertTrue(R.unreachable(java.net.SocketTimeoutException("connect timed out")))
+        assertFalse(R.unreachable(java.net.SocketTimeoutException("timeout")))               // read timeout: request may have been sent
+        assertFalse(R.unreachable(java.io.IOException("Exhausted available authentication methods")))
+    }
+
     private val key = SecretKeySpec(ByteArray(32) { 3 }, "AES")
     private val dir = File.createTempFile("store", "").apply { delete(); mkdirs() }
     private val file = File(dir, "config.enc")

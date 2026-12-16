@@ -12,6 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,7 @@ fun HostsScreen() {
     val t = LocalTones.current
     val cfg = labConfig()
     val snap = labSnapshot()
+    val viaTailscale by dev.pocketlab.net.Reach.away.collectAsState()
     RefreshList {
         item {
             Text("Hosts", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp))
@@ -44,7 +47,7 @@ fun HostsScreen() {
                 val st = snap.clusters[cl.id]
                 SectionTitle(cl.name)
                 LabCard {
-                    NavRow("Cluster settings", "${cl.tokenId} · ${cl.baseUrl}", icon = Icons.Outlined.Hub,
+                    NavRow("Cluster settings", "${cl.tokenId} · " + (if (cl.id in viaTailscale) "${cl.awayUrl} · via Tailscale" else cl.baseUrl), icon = Icons.Outlined.Hub,
                         onClick = { nav.navigate(Routes.editCluster(cl.id)) },
                         trailing = { StatusLabel(if (st?.error == null) Health.OK else Health.BAD, if (st?.error == null) "OK" else "Error") })
                     st?.nodes?.forEach { n ->
@@ -63,7 +66,7 @@ fun HostsScreen() {
                     if (i > 0) Divider()
                     val st = snap.hosts[h.id]
                     HostRow(h.name, when { st == null || st.promptOnly -> Health.OFF; st.error != null -> Health.BAD; else -> Health.OK },
-                        "${h.username}@${h.address}", st?.stats?.cpu?.toFloat(), st?.stats?.memFraction?.toFloat()) {
+                        "${h.username}@${h.address}" + (if (h.id in viaTailscale) " · via Tailscale" else ""), st?.stats?.cpu?.toFloat(), st?.stats?.memFraction?.toFloat()) {
                         nav.navigate(Routes.host(h.id))
                     }
                 }

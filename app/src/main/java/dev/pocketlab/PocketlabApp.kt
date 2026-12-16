@@ -14,6 +14,20 @@ class PocketlabApp : Application() {
         SlimCryptoProvider.install()
         lab = labOverride ?: Lab(SecureStore(this))
         instance = this
+        dev.pocketlab.net.Reach.mode = { lab.store.config.value.tailscale }
+        dev.pocketlab.net.Reach.tagged = {
+            dev.pocketlab.net.Reach.taggedFrom(lab.snapshot.value.clusters.values.flatMap { it.guests }.map { it.name to it.tags })
+        }
+        dev.pocketlab.net.Reach.clusterAway = {
+            dev.pocketlab.net.Reach.awayHosts(lab.store.config.value.clusters.map { it.baseUrl to it.awayUrl })
+        }
+        // Joining or leaving Wi-Fi, or Tailscale switching on or off: try the home address first again.
+        runCatching {
+            getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(
+                object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) = dev.pocketlab.net.Reach.reset()
+                })
+        }
     }
 
     companion object {

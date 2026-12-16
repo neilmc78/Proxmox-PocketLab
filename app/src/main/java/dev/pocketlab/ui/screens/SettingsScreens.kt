@@ -162,6 +162,30 @@ fun SettingsScreen() {
                     if (sessions.isEmpty()) "Closes background SSH connections" else "Ends ${sessions.size} terminal session(s) and closes SSH connections",
                     icon = Icons.Outlined.LinkOff, onClick = { confirmClose = true }, trailing = {})
             }
+            SectionTitle("Tailscale routing")
+            LabCard {
+                Column(Modifier.padding(16.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(dev.pocketlab.net.TailscaleMode.HOME to "Home", dev.pocketlab.net.TailscaleMode.AUTO to "Auto",
+                            dev.pocketlab.net.TailscaleMode.TAILSCALE to "Tailscale").forEach { (m, label) ->
+                            androidx.compose.material3.FilterChip(cfg.tailscale == m, {
+                                lab.store.update { it.copy(tailscale = m) }
+                                dev.pocketlab.net.Reach.reset()
+                                lab.forgetConnections()
+                                scope.launch { lab.refresh() }
+                            }, label = { Text(label) })
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(when (cfg.tailscale) {
+                        dev.pocketlab.net.TailscaleMode.HOME -> "Home addresses only. Tailscale addresses are ignored."
+                        dev.pocketlab.net.TailscaleMode.AUTO -> "Home address first; if it doesn't answer within a few seconds, the Tailscale address. Works with Tailscale off at home or work, and on when you're out."
+                        dev.pocketlab.net.TailscaleMode.TAILSCALE -> "Tailscale addresses first, home as a fallback. For when you're out with Tailscale on."
+                    }, color = t.textDim, style = MaterialTheme.typography.bodySmall)
+                    Text("Tailscale addresses: set on each Proxmox cluster and SSH host, or tag an LXC with its Tailscale IP (e.g. 100.101.102.103) and its SSH host uses it.",
+                        color = t.textDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
             SectionTitle("Security")
             LabCard {
                 Row(Modifier.padding(16.dp)) {
