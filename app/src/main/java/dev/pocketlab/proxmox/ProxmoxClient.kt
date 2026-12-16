@@ -2,6 +2,7 @@ package dev.pocketlab.proxmox
 
 import dev.pocketlab.data.ProxmoxCluster
 import dev.pocketlab.net.HttpClients
+import dev.pocketlab.net.untrustedCert
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -85,20 +86,47 @@ class PveException(val status: Int, message: String) : IOException(message)
 class ProxmoxClient(private val cluster: ProxmoxCluster) {
     private val http = HttpClients.forPin(cluster.pinnedCertSha256)
     private val json = Json { ignoreUnknownKeys = true }
-    private val base = cluster.baseUrl.trimEnd('/') + "/api2/json"
+    /** For the first of two addresses: give up on it quickly so the away address isn't kept waiting. */
+    private val fastHttp by lazy { http.newBuilder().connectTimeout(dev.pocketlab.net.Reach.FAST_CONNECT_MS.toLong(), java.util.concurrent.TimeUnit.MILLISECONDS).build() }
 
     private fun auth(b: Request.Builder) =
         b.header("Authorization", "PVEAPIToken=${cluster.tokenId}=${cluster.tokenSecret}")
 
+    /**
+     * Home address first, or the away one if that answered last. Moves on only when the request
+     * never reached Proxmox (or, with a pinned certificate, a different server answered), so an
+     * action is never sent twice.
+     */
     private suspend fun call(method: String, path: String, form: Map<String, String> = emptyMap()): JsonElement =
         withContext(Dispatchers.IO) {
-            val url = (base + path).toHttpUrl()
+            val tries = dev.pocketlab.net.Reach.order(cluster.id, cluster.baseUrl, cluster.awayUrl?.trim()?.takeIf { it.isNotEmpty() })
+            var lastError: Exception? = null
+            for ((i, attempt) in tries.withIndex()) {
+                val (baseUrl, viaAway) = attempt
+                val last = i == tries.lastIndex
+                try {
+                    val r = callAt(if (last) http else fastHttp, baseUrl, method, path, form)
+                    if (tries.size > 1) dev.pocketlab.net.Reach.answered(cluster.id, viaAway)
+                    return@withContext r
+                } catch (e: PveException) {
+                    throw e                                             // Proxmox answered
+                } catch (e: java.io.IOException) {
+                    val wrongServer = cluster.pinnedCertSha256 != null && e.untrustedCert() != null
+                    if (last || !(dev.pocketlab.net.Reach.unreachable(e) || wrongServer)) throw e
+                    lastError = e
+                }
+            }
+            throw lastError ?: java.io.IOException("No address to connect to")
+        }
+
+    private fun callAt(client: okhttp3.OkHttpClient, baseUrl: String, method: String, path: String, form: Map<String, String>): JsonElement {
+            val url = (baseUrl.trimEnd('/') + "/api2/json" + path).toHttpUrl()
             val rb = auth(Request.Builder().url(url))
             when (method) {
                 "GET" -> rb.get()
                 else -> rb.method(method, FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build())
             }
-            http.newCall(rb.build()).execute().use { resp ->
+            return client.newCall(rb.build()).execute().use { resp ->
                 val body = resp.body.string()
                 if (!resp.isSuccessful) {
                     val msg = when (resp.code) {

@@ -160,6 +160,7 @@ fun EditClusterScreen(id: String?) {
     val existing = labConfig().clusters.firstOrNull { it.id == id }
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var url by remember { mutableStateOf(existing?.baseUrl ?: "https://") }
+    var awayUrl by remember { mutableStateOf(existing?.awayUrl ?: "") }
     // Default: the pocketlab@pve user from the setup commands, so only the token name is asked for.
     // "Use a different user or token" switches to a free-form token ID for existing tokens.
     val simpleName = existing?.tokenId?.removePrefix("$PVE_USER!")?.takeIf { existing.tokenId.startsWith("$PVE_USER!") }
@@ -176,12 +177,14 @@ fun EditClusterScreen(id: String?) {
     var trust by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    fun normalizedUrl(): String {
-        var u = url.trim().trimEnd('/')
+    fun normalize(raw: String): String {
+        var u = raw.trim().trimEnd('/')
         if (!u.startsWith("https://")) u = "https://" + u.removePrefix("http://")
         if (Regex("^https://[^/:]+$").matches(u)) u += ":8006"
         return u
     }
+    fun normalizedUrl() = normalize(url)
+    fun normalizedAway() = awayUrl.trim().removePrefix("https://").removePrefix("http://").takeIf { it.isNotEmpty() }?.let(::normalize)
 
     // A pin belongs to an address: pointing the cluster somewhere else starts a fresh first-use
     // check instead of a scary (and wrong) "certificate changed" warning.
@@ -189,7 +192,7 @@ fun EditClusterScreen(id: String?) {
         if (existing != null && pin == existing.pinnedCertSha256 && existing.baseUrl != normalizedUrl()) null else pin
 
     fun build() = ProxmoxCluster(id = existing?.id ?: java.util.UUID.randomUUID().toString(), name = name.trim().ifBlank { "Proxmox" },
-        baseUrl = normalizedUrl(), tokenId = tokenId(), tokenSecret = secret.trim(), pinnedCertSha256 = effectivePin())
+        baseUrl = normalizedUrl(), tokenId = tokenId(), tokenSecret = secret.trim(), pinnedCertSha256 = effectivePin(), awayUrl = normalizedAway())
 
     fun testAndSave() = scope.launch {
         busy = true; error = null
@@ -211,6 +214,9 @@ fun EditClusterScreen(id: String?) {
         OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("Address") }, singleLine = true,
             placeholder = { Text("https://192.168.1.10:8006") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
         Help("Any node of the cluster. :8006 is added if missing.")
+        OutlinedTextField(awayUrl, { awayUrl = it }, Modifier.fillMaxWidth(), label = { Text("Tailscale address (optional)") }, singleLine = true,
+            placeholder = { Text("100.101.102.103") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        Help("The same node's Tailscale IP or MagicDNS name, used away from home (Settings → Tailscale routing). Same certificate, nothing more to trust.")
         if (!custom) {
             OutlinedTextField(tokenName, { tokenName = cleanTokenName(it) }, Modifier.fillMaxWidth(), label = { Text("Token name") }, singleLine = true,
                 isError = tokenName.isNotEmpty() && !tokenIdValid(), keyboardOptions = RawTextKeyboard,
@@ -282,6 +288,7 @@ fun EditHostScreen(id: String?, prefill: HostPrefill = HostPrefill()) {
     val existing = cfg.hosts.firstOrNull { it.id == id }
     var name by remember { mutableStateOf(existing?.name ?: prefill.name) }
     var address by remember { mutableStateOf(existing?.address ?: prefill.address) }
+    var awayAddress by remember { mutableStateOf(existing?.awayAddress ?: "") }
     var port by remember { mutableStateOf((existing?.port ?: 22).toString()) }
     var user by remember { mutableStateOf(existing?.username ?: prefill.user.ifBlank { "root" }) }
     var auth by remember { mutableStateOf(existing?.authType ?: if (cfg.keys.isEmpty()) SshAuthType.PASSWORD else SshAuthType.KEY) }
@@ -333,6 +340,7 @@ fun EditHostScreen(id: String?, prefill: HostPrefill = HostPrefill()) {
         address = hostAddr(), port = hostPort(), username = user.trim(), authType = auth,
         password = password.takeIf { auth == SshAuthType.PASSWORD }, keyId = keyId.takeIf { auth == SshAuthType.KEY },
         hostKeyFingerprint = effectiveFp(), dockerEnabled = docker(), dockerSudo = dockerSudo,
+        awayAddress = awayAddress.trim().takeIf { it.isNotEmpty() },
         proxmoxNode = linkedNode()?.second, proxmoxClusterId = linkedNode()?.first,
     )
 
@@ -368,6 +376,11 @@ fun EditHostScreen(id: String?, prefill: HostPrefill = HostPrefill()) {
             OutlinedTextField(port, { port = it.filter(Char::isDigit) }, Modifier.weight(0.35f), label = { Text("Port") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         }
+        val tagged = dev.pocketlab.net.Reach.taggedFrom(labSnapshot().clusters.values.flatMap { it.guests }.map { it.name to it.tags })[name.trim().lowercase()]
+        OutlinedTextField(awayAddress, { awayAddress = it }, Modifier.fillMaxWidth(), label = { Text("Tailscale address (optional)") }, singleLine = true,
+            placeholder = { Text(tagged ?: "100.101.102.103") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        Help(if (tagged != null && linkedNode() == null) "Empty: uses $tagged from its Proxmox tags. Used away from home (Settings → Tailscale routing)."
+            else "Its Tailscale IP or MagicDNS name, used away from home (Settings → Tailscale routing). An LXC tagged with its Tailscale IP needs nothing here.")
         OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(auth == SshAuthType.KEY, { auth = SshAuthType.KEY }, label = { Text("SSH key") })

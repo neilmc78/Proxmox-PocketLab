@@ -14,6 +14,8 @@ data class ProxmoxCluster(
     val tokenSecret: String,
     /** SHA-256 of the leaf certificate, hex, set when the user trusts a self-signed cert. */
     val pinnedCertSha256: String? = null,
+    /** Tried when [baseUrl] doesn't answer, e.g. https://100.101.102.103:8006 over Tailscale. Same certificate. */
+    val awayUrl: String? = null,
 )
 
 /** KEY: a stored key. PASSWORD: a stored password. PROMPT: password typed each time, never stored (no background polling). */
@@ -46,6 +48,8 @@ data class SshHost(
      * through the node's SSH connection (`pct exec <vmid> -- …`). Never stored.
      */
     val pctVmid: Int? = null,
+    /** Tried when [address] doesn't answer, e.g. a Tailscale IP or MagicDNS name ("host" or "host:port"). */
+    val awayAddress: String? = null,
 )
 
 /** An LXC whose Docker containers are shown, reached through its Proxmox node's SSH host. */
@@ -81,6 +85,8 @@ data class AppConfig(
     val lxcDocker: List<LxcDocker> = emptyList(),
     /** Off: screenshots, screen recordings and the recents preview are blocked (FLAG_SECURE). */
     val allowScreenshots: Boolean = false,
+    /** Which address to use for hosts that have a Tailscale (away) address. */
+    val tailscale: dev.pocketlab.net.TailscaleMode = dev.pocketlab.net.TailscaleMode.AUTO,
 ) {
     /**
      * SSH host that *is* a given Proxmox node. An explicit (cluster, node) link wins. Links without a

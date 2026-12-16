@@ -89,8 +89,49 @@ object SshPool {
     const val MAX_EXEC_OUTPUT = 4 * 1024 * 1024
     const val MAX_LINE = 16 * 1024
 
-    /** Opens a fresh, authenticated client. Throws [HostKeyException] when the key isn't pinned. */
+    /**
+     * Opens a fresh, authenticated client. Throws [HostKeyException] when the key isn't pinned.
+     * With an away address, the one that answered last is tried first, then the other. A home address
+     * answering with a different host key (another machine on another network) also moves on: the
+     * pinned key is never relaxed, and if nothing else answers the "unreachable" error is reported,
+     * not a trust prompt for a stranger's key.
+     */
     fun open(host: SshHost, keys: List<SshKey>, config: Config = HardenedSshConfig()): SSHClient {
+        // An LXC's own host (not one reached through its node) can take its address from a Proxmox tag.
+        val awayText = host.awayAddress?.trim()?.takeIf { it.isNotEmpty() }
+            ?: dev.pocketlab.net.Reach.tagged()[host.name.lowercase()]?.takeIf { host.pctVmid == null && host.proxmoxNode == null }
+        val away = awayText?.let { a ->
+            val (addr, port) = parseHostAddress(a); addr to (port ?: host.port)
+        }
+        val tries = dev.pocketlab.net.Reach.order(host.id, host.address to host.port, away)
+        var unreachable: Exception? = null
+        var keyChanged: HostKeyException? = null
+        var keyChangedViaAway = false
+        for ((i, attempt) in tries.withIndex()) {
+            val (endpoint, viaAway) = attempt
+            val last = i == tries.lastIndex
+            try {
+                val c = openAt(host, keys, if (i == 0) config else HardenedSshConfig(), endpoint.first, endpoint.second,
+                    if (last) 10_000 else dev.pocketlab.net.Reach.FAST_CONNECT_MS)
+                if (tries.size > 1) dev.pocketlab.net.Reach.answered(host.id, viaAway)
+                return c
+            } catch (e: Unreachable) {
+                unreachable = e.cause as? Exception ?: e
+            } catch (e: HostKeyException) {
+                // First use (nothing pinned) or no other address: the caller shows the key as before.
+                if (!e.mismatch || tries.size == 1) throw e
+                if (keyChanged == null) { keyChanged = e; keyChangedViaAway = viaAway }
+            }
+        }
+        // A changed key at the Tailscale address is the host itself (re-keyed): offer it. One only at the
+        // home address while the other didn't answer is most likely another network's machine: say unreachable.
+        throw (if (keyChangedViaAway) keyChanged else null) ?: unreachable ?: keyChanged ?: IOException("No address to connect to")
+    }
+
+    /** The connection failed before reaching an SSH server at this address. */
+    private class Unreachable(cause: Exception) : IOException(cause.message, cause)
+
+    private fun openAt(host: SshHost, keys: List<SshKey>, config: Config, address: String, port: Int, connectTimeoutMs: Int): SSHClient {
         SlimCryptoProvider.install()
         // Real keep-alive requests (not fire-and-forget heartbeats): a dead peer is detected after
         // ~5 missed replies and the connection is torn down, which unblocks any reads on it.
@@ -98,17 +139,17 @@ object SshPool {
         val verifier = PinnedVerifier(host.hostKeyFingerprint)
         val c = SSHClient(config)
         c.addHostKeyVerifier(verifier)
-        c.connectTimeout = 10_000
+        c.connectTimeout = connectTimeoutMs
         c.timeout = 30_000
         try {
-            c.connect(host.address, host.port)
+            c.connect(address, port)
         } catch (e: Exception) {
             runCatching { c.close() }
             val seen = verifier.seen
             if (seen != null && seen != host.hostKeyFingerprint) {
                 throw HostKeyException(seen, mismatch = host.hostKeyFingerprint != null)
             }
-            throw e
+            throw if (dev.pocketlab.net.Reach.unreachable(e)) Unreachable(e) else e
         }
         try {
             when (host.authType) {
@@ -140,7 +181,7 @@ object SshPool {
 
     /** Identity of everything that affects a connection, so an edited host never reuses a stale one. */
     private fun signature(host: SshHost, keys: List<SshKey>) =
-        listOf(host.address, host.port, host.username, host.authType, host.password, host.hostKeyFingerprint,
+        listOf(host.address, host.port, host.awayAddress, host.username, host.authType, host.password, host.hostKeyFingerprint,
             keys.firstOrNull { it.id == host.keyId }).hashCode()
 
     suspend fun client(host: SshHost, keys: List<SshKey>): SSHClient = withContext(Dispatchers.IO) {
