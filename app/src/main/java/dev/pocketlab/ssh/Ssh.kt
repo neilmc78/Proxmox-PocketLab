@@ -97,8 +97,10 @@ object SshPool {
      * not a trust prompt for a stranger's key.
      */
     fun open(host: SshHost, keys: List<SshKey>, config: Config = HardenedSshConfig()): SSHClient {
-        // An LXC's own host (not one reached through its node) can take its address from a Proxmox tag.
+        // A node (and LXCs reached through it) at a cluster's address uses the cluster's Tailscale host;
+        // an LXC's own host (not one reached through its node) can take its address from a Proxmox tag.
         val awayText = host.awayAddress?.trim()?.takeIf { it.isNotEmpty() }
+            ?: dev.pocketlab.net.Reach.clusterAway()[host.address.trim().trim('[', ']').lowercase()]
             ?: dev.pocketlab.net.Reach.tagged()[host.name.lowercase()]?.takeIf { host.pctVmid == null && host.proxmoxNode == null }
         val away = awayText?.let { a ->
             val (addr, port) = parseHostAddress(a); addr to (port ?: host.port)
@@ -152,7 +154,12 @@ object SshPool {
             throw if (dev.pocketlab.net.Reach.unreachable(e)) Unreachable(e) else e
         }
         try {
-            when (host.authType) {
+            // "none" first: Tailscale SSH (tailscale set --ssh) answers on the Tailscale IP with the same
+            // host key but does its own, tailnet-policy auth, and refuses keys and passwords. The host key
+            // is already verified, so a server that lets us in without credentials is the right server.
+            // OpenSSH refuses "none" and the login goes on below.
+            val none = runCatching { c.auth(host.username, net.schmizz.sshj.userauth.method.AuthNone()) }.isSuccess && c.isAuthenticated
+            if (!none) when (host.authType) {
                 SshAuthType.PASSWORD, SshAuthType.PROMPT -> {
                     // PROMPT hosts get the password typed just before connecting (never stored).
                     val pw = host.password ?: throw IOException("${host.name} asks for its password each time; none was given")

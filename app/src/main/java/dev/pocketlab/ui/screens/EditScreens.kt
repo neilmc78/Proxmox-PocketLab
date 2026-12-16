@@ -376,10 +376,13 @@ fun EditHostScreen(id: String?, prefill: HostPrefill = HostPrefill()) {
             OutlinedTextField(port, { port = it.filter(Char::isDigit) }, Modifier.weight(0.35f), label = { Text("Port") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         }
-        val tagged = dev.pocketlab.net.Reach.taggedFrom(labSnapshot().clusters.values.flatMap { it.guests }.map { it.name to it.tags })[name.trim().lowercase()]
+        val fromCluster = dev.pocketlab.net.Reach.awayHosts(cfg.clusters.map { it.baseUrl to it.awayUrl })[address.trim().trim('[', ']').lowercase()]
+        val tagged = fromCluster ?: dev.pocketlab.net.Reach.taggedFrom(labSnapshot().clusters.values.flatMap { it.guests }.map { it.name to it.tags })[name.trim().lowercase()]
+            ?.takeIf { linkedNode() == null }
         OutlinedTextField(awayAddress, { awayAddress = it }, Modifier.fillMaxWidth(), label = { Text("Tailscale address (optional)") }, singleLine = true,
             placeholder = { Text(tagged ?: "100.101.102.103") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        Help(if (tagged != null && linkedNode() == null) "Empty: uses $tagged from its Proxmox tags. Used away from home (Settings → Tailscale routing)."
+        Help(if (fromCluster != null) "Empty: uses $fromCluster, the cluster's Tailscale address. Used away from home (Settings → Tailscale routing)."
+            else if (tagged != null) "Empty: uses $tagged from its Proxmox tags. Used away from home (Settings → Tailscale routing)."
             else "Its Tailscale IP or MagicDNS name, used away from home (Settings → Tailscale routing). An LXC tagged with its Tailscale IP needs nothing here.")
         OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

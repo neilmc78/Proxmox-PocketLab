@@ -26,6 +26,24 @@ object Reach {
     /** Guest name (lowercase) → Tailscale IP from its Proxmox tags, from the latest refresh. Set by the app. */
     @Volatile var tagged: () -> Map<String, String> = { emptyMap() }
 
+    /** Home host → away host, from each cluster's address and Tailscale address. Set by the app. */
+    @Volatile var clusterAway: () -> Map<String, String> = { emptyMap() }
+
+    /**
+     * The node a cluster is reached at, by its home host, mapped to the host of the cluster's Tailscale
+     * address: an SSH host at the same address (the node's own, and its LXCs reached through it) uses
+     * that Tailscale host too, so it isn't typed twice.
+     */
+    fun awayHosts(clusters: List<Pair<String, String?>>): Map<String, String> =
+        clusters.mapNotNull { (base, away) ->
+            val h = urlHost(base) ?: return@mapNotNull null
+            val a = away?.let(::urlHost) ?: return@mapNotNull null
+            h to a
+        }.toMap()
+
+    private fun urlHost(url: String): String? =
+        runCatching { java.net.URI(url.trim()).host?.trim('[', ']')?.lowercase()?.takeIf { it.isNotEmpty() } }.getOrNull()
+
     /** A tag that is a Tailscale address: an IPv4 address in 100.64.0.0/10. */
     fun tailscaleIp(tag: String): String? {
         val p = tag.trim().split('.').takeIf { it.size == 4 }?.map { it.toIntOrNull() ?: return null } ?: return null

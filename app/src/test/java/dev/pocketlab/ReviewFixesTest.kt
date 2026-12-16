@@ -128,6 +128,15 @@ class ReviewFixesTest {
         assertEquals(mapOf("scryer" to "100.70.1.2"), m)
     }
 
+    /** The node at a cluster's address takes the cluster's Tailscale host, so it isn't typed twice. */
+    @Test fun clusterAwayHosts() {
+        val m = dev.pocketlab.net.Reach.awayHosts(listOf(
+            "https://192.168.68.10:8006" to "https://100.106.0.71:8006",
+            "https://pve2.lan:8006" to "https://pve2.tail1234.ts.net:8006",
+            "https://10.0.0.5:8006" to null))
+        assertEquals(mapOf("192.168.68.10" to "100.106.0.71", "pve2.lan" to "pve2.tail1234.ts.net"), m)
+    }
+
     /** Which address goes first in each Tailscale routing mode. */
     @Test fun routingOrder() {
         val R = dev.pocketlab.net.Reach
