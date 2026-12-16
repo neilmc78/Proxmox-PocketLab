@@ -117,6 +117,9 @@ object SshPool {
                     if (last) 10_000 else dev.pocketlab.net.Reach.FAST_CONNECT_MS)
                 if (tries.size > 1) dev.pocketlab.net.Reach.answered(host.id, viaAway)
                 return c
+            } catch (e: net.schmizz.sshj.userauth.UserAuthException) {
+                // Same host key, login refused at the Tailscale address: Tailscale SSH's policy said no.
+                throw if (viaAway) TailscaleLoginRefused(endpoint.first, e) else e
             } catch (e: Unreachable) {
                 unreachable = e.cause as? Exception ?: e
             } catch (e: HostKeyException) {
@@ -129,6 +132,9 @@ object SshPool {
         // home address while the other didn't answer is most likely another network's machine: say unreachable.
         throw (if (keyChangedViaAway) keyChanged else null) ?: unreachable ?: keyChanged ?: IOException("No address to connect to")
     }
+
+    /** The login was refused at the Tailscale address (Tailscale SSH, whose tailnet policy decides). */
+    class TailscaleLoginRefused(val address: String, cause: Exception) : IOException(cause.message, cause)
 
     /** The connection failed before reaching an SSH server at this address. */
     private class Unreachable(cause: Exception) : IOException(cause.message, cause)
@@ -343,6 +349,10 @@ fun sshErrorMessage(e: Throwable, host: String, port: Int): String {
     var t: Throwable? = e
     while (t != null) {
         when (t) {
+            is SshPool.TailscaleLoginRefused ->
+                return "Reached it over Tailscale (${t.address}), but the login was refused. Tailscale SSH is on there " +
+                    "and its tailnet policy doesn't let this phone in as this user. Run `tailscale set --ssh=false` on " +
+                    "the host so its normal SSH (and your key) answers, or allow it in the tailnet's SSH rules."
             is java.net.UnknownHostException ->
                 return "Can't find \"$host\". Enter just the IP address or hostname, e.g. 192.168.1.10."
             is java.net.ConnectException ->
