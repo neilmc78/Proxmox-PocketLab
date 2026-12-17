@@ -200,7 +200,10 @@ fun SnippetsScreen() {
             confirmRestore = false
             lab.store.update { c ->
                 val have = c.snippets.map { it.command.trim() }.toSet()
-                c.copy(snippets = c.snippets + Snippet.starters().filter { it.command.trim() !in have })
+                val ids = c.snippets.map { it.id }.toSet()
+                // An edited starter keeps its id, so a re-added original gets a fresh one (ids are list keys).
+                c.copy(snippets = c.snippets + Snippet.starters().filter { it.command.trim() !in have }
+                    .map { if (it.id in ids) it.copy(id = java.util.UUID.randomUUID().toString()) else it })
             }
         }) { Text("Add") } },
         dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Cancel") } },

@@ -87,7 +87,7 @@ data class Snippet(
 
     companion object {
         /** Starters; ordinary snippets once stored, so they can be edited or deleted. */
-        fun starters(): List<Snippet> = listOf(
+        fun starters(): List<Snippet> = listOf<Snippet>(
             Snippet(name = "List files", command = "ls -lah"),
             Snippet(name = "Disk space", command = "df -h"),
             Snippet(name = "Memory", command = "free -h"),
@@ -101,7 +101,7 @@ data class Snippet(
             Snippet(name = "Containers (pct)", command = "pct list", scope = SnippetScope.NODES),
             Snippet(name = "VMs (qm)", command = "qm list", scope = SnippetScope.NODES),
             Snippet(name = "Proxmox version", command = "pveversion", scope = SnippetScope.NODES),
-        )
+        ).map { it.copy(id = "starter:" + it.command) }   // stable ids: AppConfig() must equal AppConfig()
     }
 }
 
