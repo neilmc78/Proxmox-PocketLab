@@ -97,6 +97,7 @@ object Routes {
         "edit-host?id=${id?.let(::enc) ?: ""}&name=${enc(name)}&addr=${enc(address)}&user=${enc(user)}&key=${enc(keyId)}"
     fun editCluster(id: String? = null) = "edit-cluster?id=${id?.let(::enc) ?: ""}"
     fun workloads(filter: String = "All") = "workloads?filter=$filter"
+    fun editSnippet(id: String? = null) = "edit-snippet?id=${id?.let(::enc) ?: ""}"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
@@ -152,6 +153,8 @@ fun PocketlabRoot(startRoute: String = "overview", poll: Boolean = true, openRou
                     composable("settings") { SettingsScreen() }
                     composable("appearance") { AppearanceScreen() }
                     composable("keys") { KeysScreen() }
+                    composable("snippets") { dev.pocketlab.ui.screens.SnippetsScreen() }
+                    composable("edit-snippet?id={id}") { dev.pocketlab.ui.screens.EditSnippetScreen(it.arguments?.getString("id")?.ifBlank { null }) }
                     composable("guide") { dev.pocketlab.ui.screens.GuideScreen() }
                     composable("guest/{c}/{n}/{t}/{v}") {
                         val a = it.arguments!!

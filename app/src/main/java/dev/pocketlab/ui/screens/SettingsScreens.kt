@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import dev.pocketlab.ui.Routes
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Palette
@@ -156,6 +157,8 @@ fun SettingsScreen() {
                     icon = Icons.Outlined.Palette, onClick = { nav.navigate("appearance") })
                 Divider()
                 NavRow("SSH keys", "${cfg.keys.size} stored", icon = Icons.Outlined.Key, onClick = { nav.navigate("keys") })
+                Divider()
+                NavRow("Snippets", "${cfg.snippets.size} quick commands for the terminal", icon = Icons.Outlined.Bolt, onClick = { nav.navigate("snippets") })
                 Divider()
                 // An action, not a screen: no chevron, and it asks first.
                 NavRow("Close all connections",

@@ -77,6 +77,20 @@ class TerminalSession(
 
     fun send(bytes: ByteArray) = exec { conn?.out?.apply { write(bytes); flush() } }
 
+    /** A Proxmox node's own shell (not an LXC console or a guest's terminal on it). */
+    val isNodeShell: Boolean get() = host.proxmoxNode != null && host.pctVmid == null && command == null
+
+    /**
+     * Types [text] at the prompt as a paste (bracketed when the shell asks for it, so a multi-line
+     * script isn't run line by line as it arrives), then presses Enter if [enter].
+     */
+    fun type(text: String, enter: Boolean) {
+        val body = text.replace("\r\n", "\n").trimEnd('\n')
+        if (body.isEmpty()) return
+        emulator.pasteText(body)
+        if (enter) emulator.dispatchKey(0, org.connectbot.terminal.VTermKey.ENTER)
+    }
+
     fun connect(scope: CoroutineScope) {
         if (disposed) return
         val myGen = generation.incrementAndGet()

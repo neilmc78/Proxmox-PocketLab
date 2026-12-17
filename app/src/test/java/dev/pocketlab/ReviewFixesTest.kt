@@ -128,6 +128,20 @@ class ReviewFixesTest {
         assertEquals(mapOf("scryer" to "100.70.1.2"), m)
     }
 
+    /** Snippets: scope decides where they show; a config saved before snippets existed gets the starters. */
+    @Test fun snippetScopes() {
+        val S = dev.pocketlab.data.Snippet
+        val pct = S.starters().first { it.command == "pct list" }
+        assertTrue(pct.offeredOn(node = true)); assertFalse(pct.offeredOn(node = false))
+        assertTrue(S.starters().first { it.command == "df -h" }.offeredOn(node = false))
+        assertFalse(S(name = "x", command = "x", scope = dev.pocketlab.data.SnippetScope.NOT_NODES).offeredOn(node = true))
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val old = json.decodeFromString(dev.pocketlab.data.AppConfig.serializer(), "{\"clusters\":[]}")
+        assertEquals(S.starters().map { it.command }, old.snippets.map { it.command })
+        val none = json.decodeFromString(dev.pocketlab.data.AppConfig.serializer(), "{\"snippets\":[]}")
+        assertTrue(none.snippets.isEmpty())   // deleting them all sticks
+    }
+
     /** The node at a cluster's address takes the cluster's Tailscale host, so it isn't typed twice. */
     @Test fun clusterAwayHosts() {
         val m = dev.pocketlab.net.Reach.awayHosts(listOf(
