@@ -134,7 +134,7 @@ class ReviewFixesTest {
         val pct = S.starters().first { it.command == "pct list" }
         assertTrue(pct.offeredOn(node = true)); assertFalse(pct.offeredOn(node = false))
         assertTrue(S.starters().first { it.command == "df -h" }.offeredOn(node = false))
-        assertFalse(S(name = "x", command = "x", scope = dev.pocketlab.data.SnippetScope.NOT_NODES).offeredOn(node = true))
+        assertFalse(dev.pocketlab.data.Snippet(name = "x", command = "x", scope = dev.pocketlab.data.SnippetScope.NOT_NODES).offeredOn(node = true))
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         val old = json.decodeFromString(dev.pocketlab.data.AppConfig.serializer(), "{\"clusters\":[]}")
         assertEquals(S.starters().map { it.command }, old.snippets.map { it.command })
