@@ -279,7 +279,7 @@ class UiSmokeTest {
         compose.onNodeWithText("Add snippet").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("snippet-command").performTextInput("cd /opt/stack\ndocker compose pull")
-        compose.onNodeWithText("Proxmox nodes").performClick()
+        compose.onNodeWithText("Nodes only").performClick()
         snap("16b-add-snippet")
         compose.onNodeWithText("Save").performScrollTo().performClick()
         compose.waitForIdle()

@@ -74,8 +74,8 @@ private fun copyToClipboard(ctx: Context, text: String) =
 
 private fun scopeLabel(s: SnippetScope) = when (s) {
     SnippetScope.EVERYWHERE -> "Everywhere"
-    SnippetScope.NODES -> "Proxmox nodes"
-    SnippetScope.NOT_NODES -> "Not on nodes"
+    SnippetScope.NODES -> "Nodes only"
+    SnippetScope.NOT_NODES -> "Not nodes"
 }
 
 /** Terminal → snippets: tap types the command (and presses Enter if the snippet says so); long-press for more. */
