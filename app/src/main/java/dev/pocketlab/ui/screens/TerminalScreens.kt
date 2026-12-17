@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Terminal
@@ -130,6 +131,7 @@ fun TermScreen(sessionId: String) {
     var fontSp by remember { mutableIntStateOf(cfg.appearance.terminalFontSp) }
     var menu by remember { mutableStateOf(false) }
     var trustOpen by remember { mutableStateOf(true) }
+    var snippets by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
 
     Column(Modifier.fillMaxSize().background(t.bg).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
@@ -137,6 +139,7 @@ fun TermScreen(sessionId: String) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(when (state) {
                 TermState.Connected -> t.ok; TermState.Connecting -> t.warn; else -> t.bad
             }))
+            IconButton(onClick = { snippets = true }, enabled = state == TermState.Connected) { Icon(Icons.Outlined.Bolt, "Snippets") }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "Menu") }
                 DropdownMenu(menu, { menu = false }) {
@@ -183,6 +186,7 @@ fun TermScreen(sessionId: String) {
         }
         ExtraKeys(session, mods)
     }
+    if (snippets) SnippetsSheet(session, onDismiss = { snippets = false })
 }
 
 private fun trustHostAndReopen(nav: androidx.navigation.NavHostController, s: TerminalSession, fp: String, t: dev.pocketlab.ui.theme.Tones) {

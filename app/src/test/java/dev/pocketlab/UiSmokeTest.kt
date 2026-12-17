@@ -37,6 +37,11 @@ import dev.pocketlab.ui.theme.PocketlabTheme
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -263,6 +268,50 @@ class UiSmokeTest {
         compose.onNodeWithText("None").assertIsSelected()
     }
     @Test fun keys() = shoot("11-keys", open = "keys")
+
+    /** Settings → Snippets lists the starters; reordering and adding a script are saved. */
+    @Test fun snippets() {
+        shoot("16-snippets", open = "snippets")
+        compose.onNodeWithText("List files").assertExists()
+        compose.onNodeWithContentDescription("Move Disk space up").performClick()
+        compose.waitForIdle()
+        assertEquals("Disk space", lab.store.config.value.snippets.first().name)
+        compose.onNodeWithText("Add snippet").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("snippet-command").performTextInput("cd /opt/stack\ndocker compose pull")
+        compose.onNodeWithText("Nodes only").performClick()
+        snap("16b-add-snippet")
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        compose.waitForIdle()
+        val added = lab.store.config.value.snippets.last()
+        assertEquals("cd /opt/stack", added.name)   // no name given: the first line
+        assertEquals(dev.pocketlab.data.SnippetScope.NODES, added.scope)
+        assertEquals(false, added.runNow)
+    }
+
+    /** The terminal's sheet: run-immediately snippets are marked, hold offers Run now / Copy / Edit. */
+    @Test fun snippetSheet() {
+        val typed = mutableListOf<Pair<String, Boolean>>()
+        val list = dev.pocketlab.data.Snippet.starters().take(4) +
+            dev.pocketlab.data.Snippet(name = "Restart Jellyfin", command = "systemctl restart jellyfin", runNow = true)
+        compose.setContent {
+            val cfg by lab.store.config.collectAsStateWithLifecycle()
+            PocketlabTheme(cfg.appearance) {
+                androidx.compose.runtime.CompositionLocalProvider(dev.pocketlab.ui.LocalSnackbar provides androidx.compose.material3.SnackbarHostState()) {
+                    androidx.compose.material3.Surface {
+                        dev.pocketlab.ui.screens.SnippetList(list, onType = { sn, enter -> typed += sn.command to enter }, onEdit = {}, onManage = {})
+                    }
+                }
+            }
+        }
+        snap("16c-snippet-sheet")
+        compose.onNodeWithText("Restart Jellyfin").performClick()
+        compose.onNodeWithText("List files").performClick()
+        compose.onNodeWithText("Disk space").performTouchInput { longClick() }
+        compose.onNodeWithText("Run now").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("systemctl restart jellyfin" to true, "ls -lah" to false, "df -h" to true), typed)
+    }
     @Test fun logs() = shoot("15-logs", open = Routes.logs("h1", "9b24f266c05f00"))
     @Test fun secretRevealAndCopyCommands() {
         shoot("16-edit-cluster", open = Routes.editCluster("c1"))

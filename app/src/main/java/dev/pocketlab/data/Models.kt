@@ -65,6 +65,46 @@ data class SshKey(
     val passphrase: String? = null,
 )
 
+/** Where a snippet is offered: on every shell, only a Proxmox node's own shell, or everywhere but those. */
+@Serializable
+enum class SnippetScope { EVERYWHERE, NODES, NOT_NODES }
+
+/** A saved command or script, typed into a terminal with one tap. */
+@Serializable
+data class Snippet(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val command: String,
+    /** Also press Enter. Off by default: a mis-tap must not run `apt upgrade -y` on the wrong machine. */
+    val runNow: Boolean = false,
+    val scope: SnippetScope = SnippetScope.EVERYWHERE,
+) {
+    fun offeredOn(node: Boolean) = when (scope) {
+        SnippetScope.EVERYWHERE -> true
+        SnippetScope.NODES -> node
+        SnippetScope.NOT_NODES -> !node
+    }
+
+    companion object {
+        /** Starters; ordinary snippets once stored, so they can be edited or deleted. */
+        fun starters(): List<Snippet> = listOf<Snippet>(
+            Snippet(name = "List files", command = "ls -lah"),
+            Snippet(name = "Disk space", command = "df -h"),
+            Snippet(name = "Memory", command = "free -h"),
+            Snippet(name = "Uptime and load", command = "uptime"),
+            Snippet(name = "IP addresses", command = "ip -br a"),
+            Snippet(name = "Failed services", command = "systemctl --failed"),
+            Snippet(name = "Recent errors", command = "journalctl -p err -b --no-pager | tail -n 50"),
+            Snippet(name = "Update packages", command = "apt update && apt upgrade -y"),
+            Snippet(name = "Docker containers", command = "docker ps"),
+            Snippet(name = "Update compose stack", command = "docker compose pull && docker compose up -d"),
+            Snippet(name = "Containers (pct)", command = "pct list", scope = SnippetScope.NODES),
+            Snippet(name = "VMs (qm)", command = "qm list", scope = SnippetScope.NODES),
+            Snippet(name = "Proxmox version", command = "pveversion", scope = SnippetScope.NODES),
+        ).map { it.copy(id = "starter:" + it.command) }   // stable ids: AppConfig() must equal AppConfig()
+    }
+}
+
 @Serializable
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -87,6 +127,8 @@ data class AppConfig(
     val allowScreenshots: Boolean = false,
     /** Which address to use for hosts that have a Tailscale (away) address. */
     val tailscale: dev.pocketlab.net.TailscaleMode = dev.pocketlab.net.TailscaleMode.AUTO,
+    /** Terminal quick commands, in the order shown. */
+    val snippets: List<Snippet> = Snippet.starters(),
 ) {
     /**
      * SSH host that *is* a given Proxmox node. An explicit (cluster, node) link wins. Links without a
