@@ -215,7 +215,11 @@ fun SettingsScreen() {
                     androidx.compose.material3.Switch(devBuild || cfg.allowScreenshots, enabled = !devBuild,
                         onCheckedChange = { on -> lab.store.update { it.copy(allowScreenshots = on) } })
                 }
+                Divider()
+                AppLockRow()
             }
+            SectionTitle("Settings backup")
+            LabCard { SettingsBackupRows() }
             SectionTitle("About")
             Text("Pocketlab $version · open source, built for you.", color = t.textDim)
             Text("Terminal: ConnectBot termlib (Apache 2.0) · SSH: sshj (Apache 2.0)", color = t.textDim, style = MaterialTheme.typography.bodySmall)

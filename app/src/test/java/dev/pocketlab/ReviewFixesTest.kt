@@ -128,6 +128,34 @@ class ReviewFixesTest {
         assertEquals(mapOf("scryer" to "100.70.1.2"), m)
     }
 
+    /** Settings file: round trip; wrong passphrase, tampered header and foreign files are refused. */
+    @Test fun settingsFile() {
+        val F = dev.pocketlab.data.SettingsFile
+        val cfg = AppConfig(clusters = listOf(ProxmoxCluster(name = "lab", baseUrl = "https://x:8006", tokenId = "a@pve!b", tokenSecret = "s3cret")))
+        val text = F.export(cfg, "correct horse".toCharArray())
+        assertFalse(text.contains("s3cret"))
+        assertEquals(cfg, F.import(text, "correct horse".toCharArray()))
+        assertTrue(runCatching { F.import(text, "wrong horse!".toCharArray()) }.exceptionOrNull() is dev.pocketlab.data.SettingsFile.WrongPassphrase)
+        val weakened = text.replace("\"iterations\": 600000", "\"iterations\": 100000")
+        assertTrue(weakened != text)
+        assertTrue(runCatching { F.import(weakened, "correct horse".toCharArray()) }.exceptionOrNull() is dev.pocketlab.data.SettingsFile.WrongPassphrase)
+        assertTrue(runCatching { F.import("{\"hello\":1}", "x".toCharArray()) }.exceptionOrNull() is dev.pocketlab.data.SettingsFile.NotASettingsFile)
+        assertTrue(runCatching { F.export(cfg, "short".toCharArray()) }.isFailure)
+        assertEquals("1 Proxmox cluster · 0 SSH hosts · 0 SSH keys · 13 snippets", F.summary(cfg))
+    }
+
+    /** App lock: locked at start when on; relocks only after a minute away; turning it off unlocks. */
+    @Test fun appLockTiming() {
+        val L = dev.pocketlab.security.AppLock
+        L.start(true); assertTrue(L.locked.value)
+        L.unlock(); assertFalse(L.locked.value)
+        L.wentToBackground(now = 1_000); L.cameToForeground(true, now = 30_000); assertFalse(L.locked.value)
+        L.wentToBackground(now = 1_000); L.cameToForeground(true, now = 1_000 + L.GRACE_MS + 1); assertTrue(L.locked.value)
+        L.setEnabled(false); assertFalse(L.locked.value)
+        L.wentToBackground(now = 1_000); L.cameToForeground(false, now = 999_999); assertFalse(L.locked.value)
+        L.start(false)
+    }
+
     /** Backups: failed beats overdue, a newer backup clears a failure, running hides both, job failures per node. */
     @Test fun backupRules() {
         fun g(id: Int, node: String = "pve1") = dev.pocketlab.proxmox.PveGuest("c1", node, dev.pocketlab.proxmox.GuestType.QEMU, id, "g$id", "running", 0.0, 1, 0, 1, 0, emptyList(), false)
