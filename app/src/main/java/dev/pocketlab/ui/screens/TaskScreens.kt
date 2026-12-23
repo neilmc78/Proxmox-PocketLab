@@ -94,7 +94,7 @@ private fun PveTask.statusText(now: Long) = when {
 /** Seconds ago, in words: "just now", "12 min ago", "5 h ago" under two days, then days. */
 fun taskAgo(s: Long) = when { s < 60 -> "just now"; s < 3_600 -> "${s / 60} min ago"; s < 172_800 -> "${s / 3_600} h ago"; else -> "${s / 86_400} days ago" }
 
-private fun dur(s: Long) = when { s < 60 -> "${s.coerceAtLeast(0)} s"; s < 3_600 -> "${s / 60} min ${s % 60} s"; else -> "${s / 3_600} h ${s % 3_600 / 60} min" }
+private fun dur(s: Long) = when { s < 60 -> "${s.coerceAtLeast(0)} s"; s < 3_600 -> "${s / 60} min"; else -> "${s / 3_600} h ${s % 3_600 / 60} min" }
 
 /** "Backup · VM 202 docker-vm" from the guests Proxmox listed. */
 @Composable
@@ -112,9 +112,11 @@ fun taskTitle(task: PveTask): String {
 @Composable
 fun TaskRow(task: PveTask, now: Long) {
     val nav = LocalNav.current
-    NavRow(taskTitle(task), listOf(taskAgo(now - task.start), task.node, task.user).joinToString(" · "),
+    val meta = listOf(taskAgo(now - task.start), task.node, task.user).joinToString(" · ")
+    // A failure's message is the useful part: it goes under the title in full, not squeezed into the corner.
+    NavRow(taskTitle(task), if (task.failed) "${task.status}\n$meta" else meta,
         onClick = { nav.navigate(Routes.taskLog(task.clusterId, task.node, task.upid)) },
-        trailing = { StatusLabel(task.health(), task.statusText(now).take(28)) })
+        trailing = { StatusLabel(task.health(), if (task.failed) "Failed" else task.statusText(now)) })
 }
 
 /** Overview → Recent tasks → View all. */
