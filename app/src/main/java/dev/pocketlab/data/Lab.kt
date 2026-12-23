@@ -12,6 +12,7 @@ import dev.pocketlab.ssh.HostStats
 import dev.pocketlab.ssh.HostStatsProbe
 import dev.pocketlab.ssh.SshPool
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +48,8 @@ data class LabSnapshot(
     val hosts: Map<String, HostState> = emptyMap(),
     val updatedAt: Long = 0,
     val refreshing: Boolean = false,
+    /** Cluster id → backups; refreshed every few minutes, not on every poll. */
+    val backups: Map<String, BackupState> = emptyMap(),
 )
 
 /** Polls every configured cluster and host. One instance for the app. */
@@ -54,6 +57,12 @@ class Lab(val store: SecureStore) {
     private val _snap = MutableStateFlow(LabSnapshot())
     val snapshot: StateFlow<LabSnapshot> = _snap.asStateFlow()
     private val mutex = Mutex()
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    private val _runs = MutableStateFlow<Map<String, BackupRun>>(emptyMap())
+    /** Guest key → backup started from this phone. */
+    val backupRuns: StateFlow<Map<String, BackupRun>> = _runs.asStateFlow()
+    private val backupLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     val config get() = store.config.value
 
@@ -98,8 +107,14 @@ class Lab(val store: SecureStore) {
                         },
                         updatedAt = System.currentTimeMillis(),
                         refreshing = false,
+                        backups = cur.backups.filterKeys { id -> now.clusters.any { it.id == id } },
                     )
                 }
+            }
+            // Backups change slowly and cost several calls per node: every few minutes is plenty.
+            val now = System.currentTimeMillis()
+            cfg.clusters.forEach { cl ->
+                if (now - (_snap.value.backups[cl.id]?.loadedAt ?: 0) > BACKUP_REFRESH_MS) scope.launch { refreshBackups(cl.id) }
             }
         } finally {
             _snap.update { it.copy(refreshing = false) }
@@ -119,6 +134,58 @@ class Lab(val store: SecureStore) {
         val st = loadHost(h, config.keys)
         bump(id)
         _snap.update { it.copy(hosts = it.hosts + (id to st)) }
+    }
+
+    /** Re-reads one cluster's backups (skipped while a read is already running). */
+    suspend fun refreshBackups(clusterId: String) {
+        val cl = config.clusters.firstOrNull { it.id == clusterId } ?: return
+        val nodes = _snap.value.clusters[clusterId]?.nodes?.filter { it.online }?.map { it.name }.orEmpty()
+        if (nodes.isEmpty() || !backupLoading.add(clusterId)) return
+        try {
+            val st = loadBackups(ProxmoxClient(cl), nodes)
+            _snap.update { it.copy(backups = it.backups + (clusterId to st)) }
+        } finally { backupLoading.remove(clusterId) }
+    }
+
+    private suspend fun loadBackups(c: ProxmoxClient, nodes: List<String>): BackupState = coroutineScope {
+        val perNode = nodes.map { n ->
+            async { n to (runCatching { c.backupTargets(n) } to runCatching { c.backupTasks(n) }) }
+        }.awaitAll()
+        val targets = perNode.associate { (n, r) -> n to r.first.getOrDefault(emptyList()) }
+        // A shared storage (NFS, PBS) is listed under every node: read it once.
+        val reads = targets.flatMap { (n, ts) -> ts.map { n to it } }.distinctBy { (n, t) -> if (t.shared) t.name else "$n/${t.name}" }
+        val files = reads.map { (n, t) -> async { runCatching { c.backups(n, t.name) } } }.awaitAll()
+        val errors = perNode.mapNotNull { it.second.first.exceptionOrNull() } + files.mapNotNull { it.exceptionOrNull() }
+        val backups = files.flatMap { it.getOrDefault(emptyList()) }
+        val tasks = perNode.flatMap { it.second.second.getOrDefault(emptyList()) }
+        BackupState(
+            backups = backups.distinctBy { it.volid + "@" + it.storage }, tasks = tasks, targets = targets,
+            error = if (backups.isEmpty() && tasks.isEmpty() && errors.isNotEmpty()) errors.first().message ?: errors.first().javaClass.simpleName else null,
+            loadedAt = System.currentTimeMillis(),
+        )
+    }
+
+    /**
+     * Starts a backup now and follows it until it finishes (checked every few seconds, for up to
+     * six hours), then re-reads the cluster's backups. Throws if Proxmox refuses to start it.
+     */
+    suspend fun startBackup(g: PveGuest, target: dev.pocketlab.proxmox.BackupTarget, mode: String) {
+        val c = client(g.clusterId) ?: throw java.io.IOException("Cluster not found")
+        val upid = c.backupNow(g, target, mode)
+        _runs.update { it + (g.key to BackupRun(upid, g.node, target.name, System.currentTimeMillis())) }
+        scope.launch {
+            var exit: String? = null
+            val deadline = System.currentTimeMillis() + 6 * 3_600_000L
+            var misses = 0
+            while (exit == null && System.currentTimeMillis() < deadline) {
+                kotlinx.coroutines.delay(4_000)
+                // Off the network (out of range, Tailscale off) is not a result: keep asking.
+                runCatching { c.taskExit(g.node, upid) }.onSuccess { exit = it; misses = 0 }.onFailure { misses++ }
+                if (misses > 450) break
+            }
+            _runs.update { m -> m[g.key]?.takeIf { it.upid == upid }?.let { m + (g.key to it.copy(exit = exit ?: "Lost track of it: check the task log")) } ?: m }
+            refreshBackups(g.clusterId)
+        }
     }
 
     private suspend fun loadCluster(cl: ProxmoxCluster): ClusterState = try {
@@ -165,6 +232,8 @@ class Lab(val store: SecureStore) {
         }
         _snap.update { s -> s.copy(hosts = s.hosts[hostId]?.let { s.hosts + (hostId to it.copy(containers = emptyList(), dockerError = null, dockerMissing = false)) } ?: s.hosts) }
     }
+
+    companion object { const val BACKUP_REFRESH_MS = 5 * 60_000L }
 
     /** For UI tests only. */
     internal fun setSnapshotForTest(s: LabSnapshot) { _snap.value = s }

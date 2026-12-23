@@ -367,6 +367,37 @@ class UiSmokeTest {
         compose.onNodeWithText("42% · 3.2 GiB of 7.5 GiB").assertExists()
     }
 
+    private fun withBackups() {
+        val now = System.currentTimeMillis() / 1000
+        lab.setSnapshotForTest(lab.snapshot.value.copy(backups = mapOf("c1" to dev.pocketlab.data.BackupState(
+            backups = listOf(
+                dev.pocketlab.proxmox.PveBackup(301, "pve2", "local", "local:backup/vzdump-lxc-301-a.tar.zst", now - 3 * 86_400, 1_288_490_188, notes = "pihole"),
+                dev.pocketlab.proxmox.PveBackup(202, "pve2", "nas", "nas:backup/vzdump-qemu-202-a.vma.zst", now - 7_200, 9_663_676_416),
+            ),
+            tasks = listOf(dev.pocketlab.proxmox.PveBackupTask("pve2", 301, "UPID:x", now - 3_600, now - 3_500, "ERROR: no space left on device")),
+            targets = mapOf("pve2" to listOf(dev.pocketlab.proxmox.BackupTarget("local", "dir", false), dev.pocketlab.proxmox.BackupTarget("nas", "nfs", true))),
+            loadedAt = System.currentTimeMillis(),
+        ))))
+    }
+
+    /** A failed backup is in Needs attention and on the guest page, with Back up now beside it. */
+    @Test fun backupStatusAndBackUpNow() {
+        withBackups()
+        shoot("1b-overview-backup-failed")
+        compose.onNodeWithText("Backup failed", substring = true).assertExists()
+        shoot("3d-guest-backups", open = Routes.guest("c1", "pve2", "lxc", 301))
+        compose.onNodeWithText("Back up now").performScrollTo()
+        snap("3d-guest-backups")
+        compose.onNodeWithText("Last backup failed", substring = true).assertExists()
+        compose.onNodeWithText("pihole", substring = true).assertExists()
+        compose.onNodeWithText("Back up now").performClick()
+        compose.waitForIdle()
+        snap("3e-backup-now")
+        compose.onNodeWithText("Back up to local").assertExists()
+        compose.onNodeWithText("nas").performClick()
+        compose.onNodeWithText("Back up to nas").assertExists()
+    }
+
     @Test fun fullStorageNeedsAttention() {
         shoot("1-overview")
         compose.onNodeWithText("Storage 94% full · 1.7 TiB of 1.8 TiB").assertExists()

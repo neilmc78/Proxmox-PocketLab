@@ -238,6 +238,7 @@ fun GuestScreen(clusterId: String, node: String, type: String, vmid: Int) {
                     }
                 }
             }
+            if (g != null && !g.template) item { BackupsSection(g) }
             snaps?.let { list ->
                 item {
                     SectionTitle("Snapshots") { TextButton(onClick = { snapSheet = true }) { Icon(Icons.Outlined.PhotoCamera, null); Text("  Take") } }
