@@ -140,6 +140,61 @@ class ReviewFixesTest {
         assertTrue(t.copy(end = 20, status = "job errors").failed)
     }
 
+    /** Settings file: round trip; wrong passphrase, tampered header and foreign files are refused. */
+    @Test fun settingsFile() {
+        val F = dev.pocketlab.data.SettingsFile
+        val cfg = AppConfig(clusters = listOf(ProxmoxCluster(name = "lab", baseUrl = "https://x:8006", tokenId = "a@pve!b", tokenSecret = "s3cret")))
+        val text = F.export(cfg, "correct horse".toCharArray())
+        assertFalse(text.contains("s3cret"))
+        assertEquals(cfg, F.import(text, "correct horse".toCharArray()))
+        assertTrue(runCatching { F.import(text, "wrong horse!".toCharArray()) }.exceptionOrNull() is dev.pocketlab.data.SettingsFile.WrongPassphrase)
+        val weakened = text.replace("\"iterations\": 600000", "\"iterations\": 100000")
+        assertTrue(weakened != text)
+        assertTrue(runCatching { F.import(weakened, "correct horse".toCharArray()) }.exceptionOrNull() is dev.pocketlab.data.SettingsFile.WrongPassphrase)
+        assertTrue(runCatching { F.import("{\"hello\":1}", "x".toCharArray()) }.exceptionOrNull() is dev.pocketlab.data.SettingsFile.NotASettingsFile)
+        assertTrue(runCatching { F.export(cfg, "short".toCharArray()) }.isFailure)
+        assertEquals("1 Proxmox cluster · 0 SSH hosts · 0 SSH keys · 13 snippets", F.summary(cfg))
+    }
+
+    /** App lock: locked at start when on; relocks only after a minute away; turning it off unlocks. */
+    @Test fun appLockTiming() {
+        val L = dev.pocketlab.security.AppLock
+        L.start(true); assertTrue(L.locked.value)
+        L.unlock(); assertFalse(L.locked.value)
+        L.wentToBackground(now = 1_000); L.cameToForeground(true, now = 30_000); assertFalse(L.locked.value)
+        L.wentToBackground(now = 1_000); L.cameToForeground(true, now = 1_000 + L.GRACE_MS + 1); assertTrue(L.locked.value)
+        L.setEnabled(false); assertFalse(L.locked.value)
+        L.wentToBackground(now = 1_000); L.cameToForeground(false, now = 999_999); assertFalse(L.locked.value)
+        L.start(false)
+    }
+
+    /** Backups: failed beats overdue, a newer backup clears a failure, running hides both, job failures per node. */
+    @Test fun backupRules() {
+        fun g(id: Int, node: String = "pve1") = dev.pocketlab.proxmox.PveGuest("c1", node, dev.pocketlab.proxmox.GuestType.QEMU, id, "g$id", "running", 0.0, 1, 0, 1, 0, emptyList(), false)
+        val now = 2_000_000_000L
+        val day = 86_400L
+        fun b(id: Int, age: Long) = dev.pocketlab.proxmox.PveBackup(id, "pve1", "local", "local:backup/$id-$age", now - age, 1_000)
+        fun task(id: Int?, age: Long, status: String?, node: String = "pve1") =
+            dev.pocketlab.proxmox.PveBackupTask(node, id, "UPID:$id:$age", now - age, if (status == null) 0 else now - age + 60, status)
+        val s = dev.pocketlab.data.BackupState(
+            backups = listOf(b(201, 10 * day), b(202, day), b(301, 2 * day), b(302, 3 * day), b(204, 20 * day)),
+            tasks = listOf(
+                task(301, day, "ERROR: no space left on device"),       // after its last backup: failed
+                task(302, 4 * day, "ERROR: old"),                      // before its last backup: cleared
+                task(204, 600, null),                                    // running now
+                task(null, 2 * day, "job errors"), task(null, day, "OK"),                  // pve1: later job OK
+                task(null, day, "job errors", node = "pve2"),            // pve2: failed
+            ),
+            loadedAt = 1,
+        )
+        val p = dev.pocketlab.data.BackupRules.problems(s, listOf(g(201), g(202), g(301), g(302), g(204), g(999)), now)
+        assertEquals(listOf("g201: Last backup 10 days ago", "g301: Backup failed 24 h ago: ERROR: no space left on device", "pve2: Backup job failed 24 h ago: job errors"),
+            p.map { (it.guest?.name ?: it.node) + ": " + it.text })
+        assertNull(dev.pocketlab.data.BackupRules.forGuest(s, g(302)).lastFailure)
+        assertNotNull(dev.pocketlab.data.BackupRules.forGuest(s, g(204)).running)
+        assertTrue(dev.pocketlab.data.BackupRules.problems(s.copy(error = "403"), listOf(g(201)), now).isEmpty())
+    }
+
     /** Snippets: scope decides where they show; a config saved before snippets existed gets the starters. */
     @Test fun snippetScopes() {
         val S = dev.pocketlab.data.Snippet

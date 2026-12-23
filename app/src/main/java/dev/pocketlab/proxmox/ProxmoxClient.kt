@@ -102,6 +102,40 @@ data class PveTask(
     val vmid get() = id?.toIntOrNull()
 }
 
+/** A backup file (vzdump archive, or a snapshot on Proxmox Backup Server). */
+data class PveBackup(
+    val vmid: Int,
+    val node: String,
+    val storage: String,
+    val volid: String,
+    /** Unix seconds. */
+    val ctime: Long,
+    val size: Long,
+    val notes: String? = null,
+    /** PBS verification: true ok, false failed, null not verified. */
+    val verified: Boolean? = null,
+    val protected: Boolean = false,
+)
+
+/** One vzdump task: a single guest's (vmid set) or a whole job's (vmid null, several guests). */
+data class PveBackupTask(
+    val node: String,
+    val vmid: Int?,
+    val upid: String,
+    /** Unix seconds. */
+    val start: Long,
+    val end: Long,
+    /** "OK", "WARNINGS: n", an error message, or null while it runs. */
+    val status: String?,
+) {
+    val running get() = status == null || end == 0L
+    val ok get() = status == "OK" || status?.startsWith("WARNINGS") == true
+    val failed get() = !running && !ok
+}
+
+/** A storage a node can write backups to. */
+data class BackupTarget(val name: String, val type: String, val shared: Boolean)
+
 class PveException(val status: Int, message: String) : IOException(message)
 
 class ProxmoxClient(private val cluster: ProxmoxCluster) {
@@ -277,6 +311,55 @@ class ProxmoxClient(private val cluster: ProxmoxCluster) {
             .map { it.jsonObject.str("t") ?: "" }
         val st = call("GET", "/nodes/${enc(node)}/tasks/${enc(upid)}/status").jsonObject
         return lines to (st.str("status") == "stopped")
+    }
+
+    /** Storages on [node] that hold backups and are active. */
+    suspend fun backupTargets(node: String): List<BackupTarget> =
+        call("GET", "/nodes/${enc(node)}/storage?content=backup&enabled=1").jsonArray.map { it.jsonObject }
+            .filter { it.lng("active") == 1L }
+            .map { BackupTarget(it.str("storage") ?: "?", it.str("type") ?: "", it.lng("shared") == 1L) }
+            .sortedBy { it.name }
+
+    suspend fun backups(node: String, storage: String): List<PveBackup> =
+        call("GET", "/nodes/${enc(node)}/storage/${enc(storage)}/content?content=backup").jsonArray.map { it.jsonObject }
+            .filter { it.lng("vmid") > 0 }
+            .map { o ->
+                PveBackup(
+                    vmid = o.lng("vmid").toInt(), node = node, storage = storage, volid = o.str("volid") ?: "?",
+                    ctime = o.lng("ctime"), size = o.lng("size"), notes = o.str("notes")?.takeIf { it.isNotBlank() },
+                    verified = (o["verification"] as? JsonObject)?.str("state")?.let { it == "ok" },
+                    protected = o.lng("protected") == 1L,
+                )
+            }
+
+    /** Recent vzdump tasks on [node], newest first, running ones included. */
+    suspend fun backupTasks(node: String, limit: Int = 200): List<PveBackupTask> =
+        call("GET", "/nodes/${enc(node)}/tasks?typefilter=vzdump&source=all&limit=$limit").jsonArray.map { it.jsonObject }
+            .map { o ->
+                PveBackupTask(node, o.str("id")?.toIntOrNull(), o.str("upid") ?: "?", o.lng("starttime"), o.lng("endtime"),
+                    o.str("status")?.takeIf { it.isNotBlank() && it != "running" })
+            }
+            .sortedByDescending { it.start }
+
+    /**
+     * Starts a backup of one guest and returns its task id without waiting: backups take minutes.
+     * [mode]: snapshot (no downtime), suspend or stop.
+     */
+    suspend fun backupNow(g: PveGuest, target: BackupTarget, mode: String): String {
+        val form = buildMap {
+            put("vmid", g.vmid.toString())
+            put("storage", target.name)
+            put("mode", mode)
+            if (target.type != "pbs") put("compress", "zstd")
+            put("notes-template", "{{guestname}} (Pocketlab)")
+        }
+        return call("POST", "/nodes/${enc(g.node)}/vzdump", form).jsonPrimitive()
+    }
+
+    /** A task's state: null while it runs, else its exit status ("OK", or the error). */
+    suspend fun taskExit(node: String, upid: String): String? {
+        val st = call("GET", "/nodes/${enc(node)}/tasks/${enc(upid)}/status").jsonObject
+        return if (st.str("status") == "stopped") st.str("exitstatus") ?: "unknown" else null
     }
 
     private suspend fun waitTask(node: String, upid: String): String {

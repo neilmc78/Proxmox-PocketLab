@@ -78,6 +78,12 @@ fun OverviewScreen() {
             st?.nodes?.filter { it.online }?.flatMap { n -> n.storages.map { n.name to it } }?.distinctBy { (n, s) -> if (s.shared) s.name else "$n/${s.name}" }
                 ?.filter { (_, s) -> (s.fraction ?: 0.0) >= DISK_WARN }
                 ?.forEach { (n, s) -> add(Attention(s.name, "Storage ${pct(s.fraction!!)} full · ${bytes(s.used)} of ${bytes(s.total)}", Health.WARN, Routes.node(cl.id, n))) }
+            snap.backups[cl.id]?.let { b ->
+                dev.pocketlab.data.BackupRules.problems(b, st?.guests.orEmpty(), System.currentTimeMillis() / 1000).forEach { p ->
+                    add(Attention(p.guest?.name ?: p.node, p.text, if (p.failed) Health.BAD else Health.WARN,
+                        p.guest?.let { Routes.guest(cl.id, it.node, it.type.api, it.vmid) } ?: Routes.node(cl.id, p.node)))
+                }
+            }
             st?.guests?.filter { (it.diskFraction ?: 0.0) >= DISK_WARN }?.forEach {
                 add(Attention(it.name, "Disk ${pct(it.diskFraction!!)} full · ${bytes(it.disk)} of ${bytes(it.maxDisk)}", Health.WARN, Routes.guest(cl.id, it.node, it.type.api, it.vmid)))
             }

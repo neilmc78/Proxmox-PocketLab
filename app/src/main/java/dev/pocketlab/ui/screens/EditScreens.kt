@@ -127,8 +127,11 @@ fun pveTokenSetup(user: String, tokenName: String) = buildList {
     add("pveum acl modify / --users $user --roles PVEAuditor")
     // VM.Audit too: an ACL on /vms replaces (not adds to) the PVEAuditor role inherited from /, so
     // without it the token can power VMs it can no longer see.
-    add("pveum role add PocketlabPower --privs \"VM.Audit VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback\"")
+    add("pveum role add PocketlabPower --privs \"VM.Audit VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback VM.Backup\"")
     add("pveum acl modify /vms --users $user --roles PocketlabPower")
+    // Back up now writes to backup storage. Datastore.Audit too, for the same reason as VM.Audit above.
+    add("pveum role add PocketlabBackup --privs \"Datastore.Audit Datastore.AllocateSpace\"")
+    add("pveum acl modify /storage --users $user --roles PocketlabBackup")
     add("pveum user token add $user $tokenName --privsep 0")
 }.joinToString("\n")
 
@@ -245,7 +248,7 @@ fun EditClusterScreen(id: String?) {
             val parts = splitTokenId(tokenId())
             if (parts == null) Help(if (custom) "Enter a valid API token ID above to get the commands." else "Enter a token name above to get the commands.")
             else {
-                Help("Proxmox web UI → your node → Shell. Paste and run; the last line prints the secret (shown once). For read-only, skip the two PocketlabPower lines. Already set up on another device? Only the last line is needed.")
+                Help("Proxmox web UI → your node → Shell. Paste and run; the last line prints the secret (shown once). For read-only, skip the four PocketlabPower and PocketlabBackup lines. Already set up on another device? Only the last line is needed.")
                 CopyableCode(pveTokenSetup(parts.first, parts.second), "Proxmox token setup")
                 Help("Revoke any time: Datacenter → Permissions → API Tokens → Remove.")
                 Text("Then paste the secret into API token secret above and tap Test and save.", style = MaterialTheme.typography.bodySmall)

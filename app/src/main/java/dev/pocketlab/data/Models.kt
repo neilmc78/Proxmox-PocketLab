@@ -127,6 +127,8 @@ data class AppConfig(
     val allowScreenshots: Boolean = false,
     /** Which address to use for hosts that have a Tailscale (away) address. */
     val tailscale: dev.pocketlab.net.TailscaleMode = dev.pocketlab.net.TailscaleMode.AUTO,
+    /** Settings → Security → Fingerprint lock. */
+    val appLock: Boolean = false,
     /** Terminal quick commands, in the order shown. */
     val snippets: List<Snippet> = Snippet.starters(),
 ) {

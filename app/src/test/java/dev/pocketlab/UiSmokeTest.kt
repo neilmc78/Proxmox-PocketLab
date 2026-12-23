@@ -38,6 +38,8 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -306,6 +308,39 @@ class UiSmokeTest {
         compose.onNodeWithText("Snapshot", substring = true).assertDoesNotExist()  // fifth: only under View all
     }
 
+    /** Settings has the lock switch and export/import; export asks for a passphrase twice. */
+    @Test fun settingsBackupAndLock() {
+        shoot("7c-settings-security", start = "settings")
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Export settings"))
+        snap("7c-settings-security")
+        compose.onNodeWithText("Fingerprint lock").assertExists()
+        compose.onNodeWithText("Import settings").assertExists()
+        compose.onNodeWithText("Export settings").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Choose where to save").assertIsNotEnabled()
+        compose.onNodeWithText("Passphrase (at least 10 characters)").performTextInput("correct horse")
+        compose.onNodeWithText("Passphrase again").performTextInput("correct horse")
+        snap("7d-export-settings")
+        compose.onNodeWithText("Choose where to save").assertIsEnabled()
+    }
+
+    /** With the lock on and locked, the app is covered: nothing behind it shows. */
+    @Test fun lockScreenCoversTheApp() {
+        lab.store.update { it.copy(appLock = true) }
+        dev.pocketlab.security.AppLock.start(true)
+        try {
+            compose.setContent {
+                val cfg by lab.store.config.collectAsStateWithLifecycle()
+                PocketlabTheme(cfg.appearance) { dev.pocketlab.ui.screens.LockGate { PocketlabRoot(startRoute = "overview", poll = false) } }
+            }
+            snap("0b-locked")
+            compose.onNodeWithText("Pocketlab is locked").assertExists()
+            dev.pocketlab.security.AppLock.unlock()
+            compose.waitForIdle()
+            compose.onNodeWithText("Pocketlab is locked").assertDoesNotExist()
+        } finally { dev.pocketlab.security.AppLock.start(false) }
+    }
+
     /** Settings → Snippets lists the starters; reordering and adding a script are saved. */
     @Test fun snippets() {
         shoot("16-snippets", open = "snippets")
@@ -402,6 +437,39 @@ class UiSmokeTest {
     @Test fun lxcDisk() {
         shoot("3c-lxc-disk", open = Routes.guest("c1", "pve2", "lxc", 301))
         compose.onNodeWithText("42% · 3.2 GiB of 7.5 GiB").assertExists()
+    }
+
+    private fun withBackups() {
+        val now = System.currentTimeMillis() / 1000
+        lab.setSnapshotForTest(lab.snapshot.value.copy(backups = mapOf("c1" to dev.pocketlab.data.BackupState(
+            backups = listOf(
+                dev.pocketlab.proxmox.PveBackup(301, "pve2", "local", "local:backup/vzdump-lxc-301-a.tar.zst", now - 3 * 86_400, 1_288_490_188, notes = "pihole"),
+                dev.pocketlab.proxmox.PveBackup(202, "pve2", "nas", "nas:backup/vzdump-qemu-202-a.vma.zst", now - 7_200, 9_663_676_416),
+            ),
+            tasks = listOf(dev.pocketlab.proxmox.PveBackupTask("pve2", 301, "UPID:x", now - 3_600, now - 3_500, "ERROR: no space left on device")),
+            targets = mapOf("pve2" to listOf(dev.pocketlab.proxmox.BackupTarget("local", "dir", false), dev.pocketlab.proxmox.BackupTarget("nas", "nfs", true))),
+            loadedAt = System.currentTimeMillis(),
+        ))))
+    }
+
+    /** A failed backup is in Needs attention and on the guest page, with Back up now beside it. */
+    @Test fun backupFailureNeedsAttention() {
+        withBackups()
+        shoot("1b-overview-backup-failed")
+        compose.onNodeWithText("Backup failed", substring = true).assertExists()
+    }
+
+    @Test fun backupStatusAndBackUpNow() {
+        withBackups()
+        shoot("3d-guest-backups", open = Routes.guest("c1", "pve2", "lxc", 301))
+        compose.onNodeWithText("Last backup failed", substring = true).assertExists()
+        assertTrue(compose.onAllNodesWithText("pihole", substring = true).fetchSemanticsNodes().isNotEmpty())
+        compose.onNodeWithText("Back up now").performClick()
+        compose.waitForIdle()
+        snap("3e-backup-now")
+        compose.onNodeWithText("Back up to local").assertExists()
+        compose.onNodeWithText("nas").performClick()
+        compose.onNodeWithText("Back up to nas").assertExists()
     }
 
     @Test fun fullStorageNeedsAttention() {
