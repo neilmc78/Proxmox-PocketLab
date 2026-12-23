@@ -2,7 +2,6 @@ package dev.pocketlab
 
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.SideEffect
@@ -11,7 +10,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pocketlab.ui.PocketlabRoot
 import dev.pocketlab.ui.theme.PocketlabTheme
 
-class MainActivity : ComponentActivity() {
+/** A FragmentActivity (not just ComponentActivity) because the fingerprint prompt needs one. */
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -26,8 +26,19 @@ class MainActivity : ComponentActivity() {
                 if (devBuild || cfg.allowScreenshots) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
-            PocketlabTheme(cfg.appearance) { PocketlabRoot() }
+            PocketlabTheme(cfg.appearance) { dev.pocketlab.ui.screens.LockGate { PocketlabRoot() } }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        dev.pocketlab.security.AppLock.cameToForeground(PocketlabApp.lab.store.config.value.appLock)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // A rotation or the fingerprint prompt itself isn't "leaving the app".
+        if (!isChangingConfigurations) dev.pocketlab.security.AppLock.wentToBackground()
     }
 }
 

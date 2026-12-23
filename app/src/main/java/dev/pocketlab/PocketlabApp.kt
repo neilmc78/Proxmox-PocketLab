@@ -14,6 +14,7 @@ class PocketlabApp : Application() {
         SlimCryptoProvider.install()
         lab = labOverride ?: Lab(SecureStore(this))
         instance = this
+        dev.pocketlab.security.AppLock.start(lab.store.config.value.appLock)
         dev.pocketlab.net.Reach.mode = { lab.store.config.value.tailscale }
         dev.pocketlab.net.Reach.tagged = {
             dev.pocketlab.net.Reach.taggedFrom(lab.snapshot.value.clusters.values.flatMap { it.guests }.map { it.name to it.tags })

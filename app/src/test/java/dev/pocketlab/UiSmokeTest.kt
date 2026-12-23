@@ -38,6 +38,8 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -268,6 +270,39 @@ class UiSmokeTest {
         compose.onNodeWithText("None").assertIsSelected()
     }
     @Test fun keys() = shoot("11-keys", open = "keys")
+
+    /** Settings has the lock switch and export/import; export asks for a passphrase twice. */
+    @Test fun settingsBackupAndLock() {
+        shoot("7c-settings-security", start = "settings")
+        compose.onNodeWithText("Export settings").performScrollTo()
+        snap("7c-settings-security")
+        compose.onNodeWithText("Fingerprint lock").assertExists()
+        compose.onNodeWithText("Import settings").assertExists()
+        compose.onNodeWithText("Export settings").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Choose where to save").assertIsNotEnabled()
+        compose.onNodeWithText("Passphrase (at least 10 characters)").performTextInput("correct horse")
+        compose.onNodeWithText("Passphrase again").performTextInput("correct horse")
+        snap("7d-export-settings")
+        compose.onNodeWithText("Choose where to save").assertIsEnabled()
+    }
+
+    /** With the lock on and locked, the app is covered: nothing behind it shows. */
+    @Test fun lockScreenCoversTheApp() {
+        lab.store.update { it.copy(appLock = true) }
+        dev.pocketlab.security.AppLock.start(true)
+        try {
+            compose.setContent {
+                val cfg by lab.store.config.collectAsStateWithLifecycle()
+                PocketlabTheme(cfg.appearance) { dev.pocketlab.ui.screens.LockGate { PocketlabRoot(startRoute = "overview", poll = false) } }
+            }
+            snap("0b-locked")
+            compose.onNodeWithText("Pocketlab is locked").assertExists()
+            dev.pocketlab.security.AppLock.unlock()
+            compose.waitForIdle()
+            compose.onNodeWithText("Pocketlab is locked").assertDoesNotExist()
+        } finally { dev.pocketlab.security.AppLock.start(false) }
+    }
 
     /** Settings → Snippets lists the starters; reordering and adding a script are saved. */
     @Test fun snippets() {
