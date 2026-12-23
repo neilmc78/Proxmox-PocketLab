@@ -274,7 +274,7 @@ class UiSmokeTest {
     /** Settings has the lock switch and export/import; export asks for a passphrase twice. */
     @Test fun settingsBackupAndLock() {
         shoot("7c-settings-security", start = "settings")
-        compose.onNodeWithText("Export settings").performScrollTo()
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Export settings"))
         snap("7c-settings-security")
         compose.onNodeWithText("Fingerprint lock").assertExists()
         compose.onNodeWithText("Import settings").assertExists()
