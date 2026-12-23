@@ -168,6 +168,18 @@ fun OverviewScreen() {
             }
         }
 
+        val tasks = snap.clusters.values.flatMap { it.tasks }.sortedByDescending { it.start }
+        if (tasks.isNotEmpty()) item {
+            SectionTitle("Recent tasks") { ViewAll { nav.navigate("tasks") } }
+            val now = System.currentTimeMillis() / 1000
+            LabCard {
+                tasks.take(4).forEachIndexed { i, task ->
+                    if (i > 0) Divider()
+                    TaskRow(task, now)
+                }
+            }
+        }
+
         item {
             SectionTitle("Hosts") { ViewAll { nav.navigate("hosts") } }
             // Same order as the Hosts tab: Proxmox clusters first, then SSH hosts.

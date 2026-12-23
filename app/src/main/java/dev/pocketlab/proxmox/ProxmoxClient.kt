@@ -81,6 +81,27 @@ data class PveGuest(
 data class RrdPoint(val time: Long, val cpu: Double?, val mem: Double?, val maxMem: Double?)
 data class Snapshot(val name: String, val description: String, val time: Long?, val parent: String?)
 
+/** One Proxmox task (start, backup, snapshot, console, …) from the cluster's task list. */
+data class PveTask(
+    val clusterId: String,
+    val node: String,
+    val upid: String,
+    val type: String,
+    /** What it acted on: usually a VMID, sometimes a storage or service name; null for node-wide tasks. */
+    val id: String?,
+    val user: String,
+    /** Unix seconds. */
+    val start: Long,
+    val end: Long,
+    /** "OK", "WARNINGS: n", an error, or null while running. */
+    val status: String?,
+) {
+    val running get() = status == null || end == 0L
+    val ok get() = status == "OK" || status?.startsWith("WARNINGS") == true
+    val failed get() = !running && !ok
+    val vmid get() = id?.toIntOrNull()
+}
+
 /** A backup file (vzdump archive, or a snapshot on Proxmox Backup Server). */
 data class PveBackup(
     val vmid: Int,
@@ -275,6 +296,21 @@ class ProxmoxClient(private val cluster: ProxmoxCluster) {
     suspend fun rollback(g: PveGuest, snap: String): String {
         val upid = call("POST", "${gp(g)}/snapshot/${enc(snap)}/rollback").jsonPrimitive()
         return waitTask(g.node, upid)
+    }
+
+    /** Recent tasks across the cluster, newest first (Proxmox keeps the last few hundred here). */
+    suspend fun tasks(): List<PveTask> =
+        call("GET", "/cluster/tasks").jsonArray.map { it.jsonObject }.map { o ->
+            PveTask(cluster.id, o.str("node") ?: "?", o.str("upid") ?: "?", o.str("type") ?: "?", o.str("id")?.takeIf { it.isNotBlank() },
+                o.str("user") ?: "", o.lng("starttime"), o.lng("endtime"), o.str("status")?.takeIf { it.isNotBlank() && it != "running" })
+        }.sortedByDescending { it.start }
+
+    /** A task's log lines (up to [limit]), and whether it has finished. */
+    suspend fun taskLog(node: String, upid: String, limit: Int = 5_000): Pair<List<String>, Boolean> {
+        val lines = call("GET", "/nodes/${enc(node)}/tasks/${enc(upid)}/log?start=0&limit=$limit").jsonArray
+            .map { it.jsonObject.str("t") ?: "" }
+        val st = call("GET", "/nodes/${enc(node)}/tasks/${enc(upid)}/status").jsonObject
+        return lines to (st.str("status") == "stopped")
     }
 
     /** Storages on [node] that hold backups and are active. */
