@@ -381,10 +381,14 @@ class UiSmokeTest {
     }
 
     /** A failed backup is in Needs attention and on the guest page, with Back up now beside it. */
-    @Test fun backupStatusAndBackUpNow() {
+    @Test fun backupFailureNeedsAttention() {
         withBackups()
         shoot("1b-overview-backup-failed")
         compose.onNodeWithText("Backup failed", substring = true).assertExists()
+    }
+
+    @Test fun backupStatusAndBackUpNow() {
+        withBackups()
         shoot("3d-guest-backups", open = Routes.guest("c1", "pve2", "lxc", 301))
         compose.onNodeWithText("Back up now").performScrollTo()
         snap("3d-guest-backups")
