@@ -300,7 +300,7 @@ class UiSmokeTest {
     @Test fun recentTasksOnOverview() {
         withTasks()
         shoot("1c-overview-tasks")
-        compose.onNodeWithText("Recent tasks").performScrollTo()
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Recent tasks"))
         snap("1c-overview-tasks")
         compose.onNodeWithText("Snapshot · VM 201 linux").assertExists()
     }
