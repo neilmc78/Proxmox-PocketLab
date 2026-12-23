@@ -27,6 +27,8 @@ data class ClusterState(
     val error: String? = null,
     val untrusted: UntrustedCertificateException? = null,
     val loaded: Boolean = false,
+    /** Recent tasks, newest first; empty if the token can't read them. */
+    val tasks: List<dev.pocketlab.proxmox.PveTask> = emptyList(),
 )
 
 data class HostState(
@@ -122,8 +124,12 @@ class Lab(val store: SecureStore) {
     }
 
     private suspend fun loadCluster(cl: ProxmoxCluster): ClusterState = try {
-        val (nodes, guests) = ProxmoxClient(cl).resources()
-        ClusterState(nodes, guests, loaded = true)
+        val c = ProxmoxClient(cl)
+        coroutineScope {
+            val tasks = async { runCatching { c.tasks() }.getOrDefault(emptyList()) }
+            val (nodes, guests) = c.resources()
+            ClusterState(nodes, guests, loaded = true, tasks = tasks.await())
+        }
     } catch (e: Exception) {
         ClusterState(error = e.untrustedCert()?.let { "Certificate not trusted" } ?: e.message ?: e.javaClass.simpleName,
             untrusted = e.untrustedCert(), loaded = true)

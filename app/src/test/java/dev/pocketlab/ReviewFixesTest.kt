@@ -128,6 +128,18 @@ class ReviewFixesTest {
         assertEquals(mapOf("scryer" to "100.70.1.2"), m)
     }
 
+    /** Task types read as words; unknown ones pass through. */
+    @Test fun taskLabels() {
+        assertEquals("Backup", dev.pocketlab.ui.screens.taskLabel("vzdump"))
+        assertEquals("Shut down", dev.pocketlab.ui.screens.taskLabel("vzshutdown"))
+        assertEquals("Console", dev.pocketlab.ui.screens.taskLabel("termproxy"))
+        assertEquals("cephcreatemon", dev.pocketlab.ui.screens.taskLabel("cephcreatemon"))
+        val t = dev.pocketlab.proxmox.PveTask("c", "n", "u", "vzdump", "101", "root@pam", 10, 0, null)
+        assertTrue(t.running); assertFalse(t.failed)
+        assertTrue(t.copy(end = 20, status = "WARNINGS: 2").ok)
+        assertTrue(t.copy(end = 20, status = "job errors").failed)
+    }
+
     /** Snippets: scope decides where they show; a config saved before snippets existed gets the starters. */
     @Test fun snippetScopes() {
         val S = dev.pocketlab.data.Snippet

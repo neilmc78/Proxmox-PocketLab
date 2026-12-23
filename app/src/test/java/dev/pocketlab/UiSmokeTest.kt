@@ -269,6 +269,42 @@ class UiSmokeTest {
     }
     @Test fun keys() = shoot("11-keys", open = "keys")
 
+    private fun withTasks() {
+        val now = System.currentTimeMillis() / 1000
+        fun task(type: String, id: String?, age: Long, status: String?, node: String = "pve2") =
+            dev.pocketlab.proxmox.PveTask("c1", node, "UPID:$node:$type:$age", type, id, "root@pam", now - age, if (status == null) 0 else now - age + 42, status)
+        val cur = lab.snapshot.value
+        val c1 = cur.clusters["c1"]!!
+        lab.setSnapshotForTest(cur.copy(clusters = cur.clusters + ("c1" to c1.copy(tasks = listOf(
+            task("vzdump", "301", 120, null),
+            task("qmstart", "202", 900, "OK"),
+            task("vzdump", "202", 3_600, "ERROR: no space left on device"),
+            task("aptupdate", null, 7_200, "OK", node = "pve1"),
+            task("qmsnapshot", "201", 86_400, "WARNINGS: 1", node = "pve1"),
+        )))))
+    }
+
+    /** Overview shows the latest tasks; the Tasks screen filters them. */
+    @Test fun tasks() {
+        withTasks()
+        shoot("17-tasks", open = "tasks")
+        compose.onNodeWithText("Backup · LXC 301 pihole").assertExists()
+        compose.onNodeWithText("Update package list · pve1").assertExists()
+        compose.onNodeWithText("Failed 1").performClick()
+        compose.waitForIdle()
+        snap("17b-tasks-failed")
+        compose.onNodeWithText("Backup · VM 202 docker-vm").assertExists()
+        compose.onNodeWithText("Start · VM 202 docker-vm").assertDoesNotExist()
+    }
+
+    @Test fun recentTasksOnOverview() {
+        withTasks()
+        shoot("1c-overview-tasks")
+        compose.onNodeWithText("Recent tasks").performScrollTo()
+        snap("1c-overview-tasks")
+        compose.onNodeWithText("Snapshot · VM 201 linux").assertExists()
+    }
+
     /** Settings → Snippets lists the starters; reordering and adding a script are saved. */
     @Test fun snippets() {
         shoot("16-snippets", open = "snippets")
