@@ -390,10 +390,8 @@ class UiSmokeTest {
     @Test fun backupStatusAndBackUpNow() {
         withBackups()
         shoot("3d-guest-backups", open = Routes.guest("c1", "pve2", "lxc", 301))
-        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Back up now"))
-        snap("3d-guest-backups")
         compose.onNodeWithText("Last backup failed", substring = true).assertExists()
-        compose.onNodeWithText("pihole", substring = true).assertExists()
+        assertTrue(compose.onAllNodesWithText("pihole", substring = true).fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithText("Back up now").performClick()
         compose.waitForIdle()
         snap("3e-backup-now")

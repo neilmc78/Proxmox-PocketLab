@@ -59,7 +59,7 @@ fun BackupsSection(g: PveGuest) {
     val now = System.currentTimeMillis() / 1000
 
     SectionTitle("Backups") {
-        TextButton(onClick = { sheet = true }, enabled = g.template.not()) { Icon(Icons.Outlined.Backup, null); Text("  Back up now") }
+        TextButton(onClick = { sheet = true }, enabled = g.template.not()) { Icon(Icons.Outlined.Backup, null); androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp)); Text("Back up now") }
     }
     LabCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
