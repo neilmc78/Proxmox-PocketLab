@@ -72,7 +72,7 @@ fun RingGauge(label: String, fraction: Float?, detail: String, modifier: Modifie
                 // A sliver even at 0-1%, so the ring reads as "measured, nearly empty", not "no data".
                 if (fraction != null) drawArc(color, -90f, sweep.coerceAtLeast(4f), false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
             }
-            Text(fraction?.let { pct(it.toDouble()) } ?: "–", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text(fraction?.let { pctF(it) } ?: "–", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(10.dp))
         Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -87,7 +87,7 @@ fun LabeledBar(label: String, fraction: Float?, modifier: Modifier = Modifier) {
     Column(modifier) {
         Row {
             Text(label, style = MaterialTheme.typography.labelMedium, color = t.textDim, modifier = Modifier.weight(1f))
-            Text(fraction?.let { pct(it.toDouble()) } ?: "–", style = MaterialTheme.typography.labelMedium, color = t.textDim)
+            Text(fraction?.let { pctF(it) } ?: "–", style = MaterialTheme.typography.labelMedium, color = t.textDim)
         }
         Spacer(Modifier.height(6.dp))
         Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(t.surfaceHigh)) {
@@ -226,3 +226,6 @@ fun SummaryCard(
 @Composable
 fun ScreenTitle(text: String) =
     Text(text, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp, bottom = 14.dp))
+
+/** [pct] for a Float: 0.02f is 0.0199999… as a Double, which would truncate to 1%. */
+fun pctF(f: Float) = pct(f.toDouble() + 1e-6)
