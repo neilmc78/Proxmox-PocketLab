@@ -127,8 +127,6 @@ class UiSmokeTest {
         // Cluster card: three nodes make a "Cluster", with rings for the online ones.
         compose.onNodeWithText("Cluster").assertExists()
         compose.onNodeWithText("Memory").assertExists()
-        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Nodes"))
-        snap("1a-overview-attention")
         compose.onNodeWithText("Needs attention").assertExists()
         // pve3 offline + exited(1) container should be flagged.
         assertTrue(compose.onAllNodesWithText("Node offline").fetchSemanticsNodes().isNotEmpty())

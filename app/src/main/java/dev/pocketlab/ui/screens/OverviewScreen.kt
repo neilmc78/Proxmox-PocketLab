@@ -183,7 +183,7 @@ fun OverviewScreen() {
                     val up = here.count { it.running }
                     MachineCard(
                         name = n.name,
-                        status = if (n.online) "up ${uptime(n.uptime)}" else "Offline",
+                        status = if (n.online) uptime(n.uptime) else "Offline",
                         statusColor = if (n.online) t.textDim else t.bad,
                         icon = Icons.Outlined.Dns,
                         right1 = if (here.isEmpty()) null else "$up running", right1Color = if (up > 0) t.ok else t.textDim,
@@ -220,7 +220,7 @@ fun OverviewScreen() {
                         st == null || !st.loaded -> "Connecting…"
                         st.promptOnly -> "Password on connect"
                         st.error != null -> "Unreachable"
-                        else -> st.stats?.uptimeSec?.let { "up ${uptime(it)}" } ?: "Connected"
+                        else -> st.stats?.uptimeSec?.let { uptime(it) } ?: "Connected"
                     },
                     statusColor = if (st?.error != null) t.bad else t.textDim,
                     icon = Icons.Outlined.Terminal,
