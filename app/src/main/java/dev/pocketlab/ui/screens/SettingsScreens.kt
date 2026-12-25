@@ -148,7 +148,7 @@ fun SettingsScreen() {
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?" }
     RefreshList(onRefresh = {}) {
         item {
-            Text("Settings", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp, bottom = 16.dp))
+            dev.pocketlab.ui.components.ScreenTitle("Settings")
             LabCard {
                 NavRow("How to set up", "Proxmox, SSH keys, consoles and Docker, step by step",
                     icon = Icons.AutoMirrored.Outlined.HelpOutline, onClick = { nav.navigate("guide") })

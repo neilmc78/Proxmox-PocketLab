@@ -53,7 +53,8 @@ import dev.pocketlab.ui.components.DashHeader
 import dev.pocketlab.ui.components.DotRow
 import dev.pocketlab.ui.components.MachineCard
 import dev.pocketlab.ui.components.Pill
-import dev.pocketlab.ui.components.RingGauge
+import dev.pocketlab.ui.components.Ring
+import dev.pocketlab.ui.components.SummaryCard
 import dev.pocketlab.ui.components.uptime
 import dev.pocketlab.ui.components.usedOfTotal
 import dev.pocketlab.ui.theme.LocalTones
@@ -178,20 +179,7 @@ fun OverviewScreen() {
             DashHeader("Nodes", fact = "${allNodes.count { it.online }} of ${allNodes.size} online")
             cfg.clusters.forEach { cl ->
                 val st = snap.clusters[cl.id] ?: return@forEach
-                st.nodes.forEach { n ->
-                    val here = st.guests.filter { it.node == n.name && !it.template }
-                    val up = here.count { it.running }
-                    MachineCard(
-                        name = n.name,
-                        status = if (n.online) uptime(n.uptime) else "Offline",
-                        statusColor = if (n.online) t.textDim else t.bad,
-                        icon = Icons.Outlined.Dns,
-                        right1 = if (here.isEmpty()) null else "$up running", right1Color = if (up > 0) t.ok else t.textDim,
-                        right2 = (here.size - up).takeIf { it > 0 }?.let { "$it stopped" },
-                        cpu = if (n.online) n.cpu.toFloat() else null,
-                        mem = if (n.online && n.maxMem > 0) n.mem.toFloat() / n.maxMem else null,
-                    ) { nav.navigate(Routes.node(cl.id, n.name)) }
-                }
+                st.nodes.forEach { n -> NodeCard(cl.id, n, st) }
             }
         }
 
@@ -210,25 +198,7 @@ fun OverviewScreen() {
         if (cfg.hosts.isNotEmpty()) item {
             val ok = cfg.hosts.count { snap.hosts[it.id]?.let { st -> st.loaded && st.error == null && !st.promptOnly } == true }
             DashHeader("SSH hosts", fact = "$ok of ${cfg.hosts.size} connected")
-            cfg.hosts.forEach { h ->
-                val st = snap.hosts[h.id]
-                val up = st?.containers?.count { it.running } ?: 0
-                val down = (st?.containers?.size ?: 0) - up
-                MachineCard(
-                    name = h.name,
-                    status = when {
-                        st == null || !st.loaded -> "Connecting…"
-                        st.promptOnly -> "Password on connect"
-                        st.error != null -> "Unreachable"
-                        else -> st.stats?.uptimeSec?.let { uptime(it) } ?: "Connected"
-                    },
-                    statusColor = if (st?.error != null) t.bad else t.textDim,
-                    icon = Icons.Outlined.Terminal,
-                    right1 = if (up + down == 0) null else "$up running", right1Color = if (up > 0) t.ok else t.textDim,
-                    right2 = down.takeIf { it > 0 }?.let { "$it stopped" },
-                    cpu = st?.stats?.cpu?.toFloat(), mem = st?.stats?.memFraction?.toFloat(),
-                ) { nav.navigate(Routes.host(h.id)) }
-            }
+            cfg.hosts.forEach { h -> SshHostCard(h, snap.hosts[h.id]) }
         }
 
         if (containers.isNotEmpty()) item {
@@ -255,6 +225,49 @@ fun OverviewScreen() {
     }
 }
 
+/** A Proxmox node: uptime, running/stopped guests, CPU and RAM. Overview and Hosts. */
+@Composable
+fun NodeCard(clusterId: String, n: dev.pocketlab.proxmox.PveNode, st: dev.pocketlab.data.ClusterState) {
+    val nav = LocalNav.current
+    val t = LocalTones.current
+    val here = st.guests.filter { it.node == n.name && !it.template }
+    val up = here.count { it.running }
+    MachineCard(
+        name = n.name,
+        status = if (n.online) uptime(n.uptime) else "Offline",
+        statusColor = if (n.online) t.textDim else t.bad,
+        icon = Icons.Outlined.Dns,
+        right1 = if (here.isEmpty()) null else "$up running", right1Color = if (up > 0) t.ok else t.textDim,
+        right2 = (here.size - up).takeIf { it > 0 }?.let { "$it stopped" },
+        cpu = if (n.online) n.cpu.toFloat() else null,
+        mem = if (n.online && n.maxMem > 0) n.mem.toFloat() / n.maxMem else null,
+    ) { nav.navigate(Routes.node(clusterId, n.name)) }
+}
+
+/** An SSH host: status (or [address]), running/stopped containers, CPU and RAM. */
+@Composable
+fun SshHostCard(h: dev.pocketlab.data.SshHost, st: dev.pocketlab.data.HostState?, address: String? = null) {
+    val nav = LocalNav.current
+    val t = LocalTones.current
+    val up = st?.containers?.count { it.running } ?: 0
+    val down = (st?.containers?.size ?: 0) - up
+    MachineCard(
+        name = h.name,
+        status = when {
+            st == null || !st.loaded -> "Connecting…"
+            st.promptOnly -> "Password on connect"
+            st.error != null -> "Unreachable"
+            address != null -> address
+            else -> st.stats?.uptimeSec?.let { uptime(it) } ?: "Connected"
+        },
+        statusColor = if (st?.error != null) t.bad else t.textDim,
+        icon = Icons.Outlined.Terminal,
+        right1 = if (up + down == 0) null else "$up running", right1Color = if (up > 0) t.ok else t.textDim,
+        right2 = down.takeIf { it > 0 }?.let { "$it stopped" },
+        cpu = st?.stats?.cpu?.toFloat(), mem = st?.stats?.memFraction?.toFloat(),
+    ) { nav.navigate(Routes.host(h.id)) }
+}
+
 /** A cluster at a glance: name, node and guest counts, and rings for CPU, memory and storage. */
 @Composable
 private fun ClusterCard(name: String, st: dev.pocketlab.data.ClusterState?, onClick: () -> Unit) {
@@ -268,35 +281,26 @@ private fun ClusterCard(name: String, st: dev.pocketlab.data.ClusterState?, onCl
     // Shared storage (NFS, Ceph…) is listed under every node: count it once.
     val stores = online.flatMap { it.storages }.filter { it.available && it.total > 0 }.distinctBy { if (it.shared) it.name else "${it.node}/${it.name}" }
     val diskUsed = stores.sumOf { it.used }; val diskTotal = stores.sumOf { it.total }
-    LabCard(onClick = onClick) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(name, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        when {
-                            st == null || (!st.loaded && st.error == null) -> "Loading…"
-                            st.error != null && st.nodes.isEmpty() -> st.error
-                            else -> listOfNotNull(
-                                "${st.nodes.size} node" + if (st.nodes.size == 1) "" else "s",
-                                "$up running", (guests.size - up).takeIf { it > 0 }?.let { "$it stopped" },
-                            ).joinToString(" · ")
-                        },
-                        color = if (st?.error != null && st.nodes.isEmpty()) t.bad else t.textDim, style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                if (st != null && st.nodes.isNotEmpty()) Pill(if (st.nodes.size > 1) "Cluster" else "Standalone")
-            }
-            if (online.isNotEmpty()) {
-                Spacer(Modifier.height(22.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    RingGauge("CPU", cpu, "$threads threads", Modifier.weight(1f))
-                    RingGauge("Memory", if (memTotal > 0) memUsed.toFloat() / memTotal else null, usedOfTotal(memUsed, memTotal), Modifier.weight(1f))
-                    RingGauge("Storage", if (diskTotal > 0) diskUsed.toFloat() / diskTotal else null, usedOfTotal(diskUsed, diskTotal), Modifier.weight(1f))
-                }
-            }
-        }
-    }
+    val broken = st?.error != null && st.nodes.isEmpty()
+    SummaryCard(
+        title = name,
+        subtitle = when {
+            st == null || (!st.loaded && st.error == null) -> "Loading…"
+            broken -> st.error!!
+            else -> listOfNotNull(
+                "${st.nodes.size} node" + if (st.nodes.size == 1) "" else "s",
+                "$up running", (guests.size - up).takeIf { it > 0 }?.let { "$it stopped" },
+            ).joinToString(" · ")
+        },
+        subtitleColor = if (broken) t.bad else t.textDim,
+        pill = if (st != null && st.nodes.isNotEmpty()) (if (st.nodes.size > 1) "Cluster" else "Standalone") else null,
+        rings = if (online.isEmpty()) emptyList() else listOf(
+            Ring("CPU", cpu, "$threads threads"),
+            Ring("Memory", if (memTotal > 0) memUsed.toFloat() / memTotal else null, usedOfTotal(memUsed, memTotal)),
+            Ring("Storage", if (diskTotal > 0) diskUsed.toFloat() / diskTotal else null, usedOfTotal(diskUsed, diskTotal)),
+        ),
+        onClick = onClick,
+    )
 }
 
 @Composable

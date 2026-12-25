@@ -187,3 +187,42 @@ fun usedOfTotal(used: Long, total: Long): String {
 
 @Composable
 fun Chevron() = Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = LocalTones.current.textDim)
+
+/** One ring in a [SummaryCard]. */
+data class Ring(val label: String, val fraction: Float?, val detail: String)
+
+/**
+ * The big card at the top of a page: optional title, a line of facts, a pill on the right, and up
+ * to three rings. Used for clusters, nodes, guests and SSH hosts so they all read the same way.
+ */
+@Composable
+fun SummaryCard(
+    title: String?, subtitle: String, rings: List<Ring>,
+    pill: String? = null, pillColor: Color = LocalTones.current.textDim,
+    subtitleColor: Color = LocalTones.current.textDim, extra: String? = null, onClick: (() -> Unit)? = null,
+) {
+    val t = LocalTones.current
+    LabCard(onClick = onClick) {
+        Column(Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    if (title != null) Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, color = subtitleColor, style = MaterialTheme.typography.bodyMedium)
+                    if (extra != null) Text(extra, color = t.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (pill != null) { Spacer(Modifier.width(12.dp)); Pill(pill, pillColor) }
+            }
+            if (rings.isNotEmpty()) {
+                Spacer(Modifier.height(22.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    rings.forEach { RingGauge(it.label, it.fraction, it.detail, Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** A tab's title: big, but not shouting. */
+@Composable
+fun ScreenTitle(text: String) =
+    Text(text, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp, bottom = 14.dp))

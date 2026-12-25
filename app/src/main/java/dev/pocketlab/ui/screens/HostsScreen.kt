@@ -36,8 +36,8 @@ fun HostsScreen() {
     val viaTailscale by dev.pocketlab.net.Reach.away.collectAsState()
     RefreshList {
         item {
-            Text("Hosts", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            dev.pocketlab.ui.components.ScreenTitle("Hosts")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = { nav.navigate(Routes.editCluster()) }, Modifier.weight(1f)) { Icon(Icons.Outlined.Add, null); Text(" Proxmox") }
                 OutlinedButton(onClick = { nav.navigate(Routes.editHost()) }, Modifier.weight(1f)) { Icon(Icons.Outlined.Add, null); Text(" SSH host") }
             }
@@ -45,31 +45,22 @@ fun HostsScreen() {
         cfg.clusters.forEach { cl ->
             item(key = cl.id) {
                 val st = snap.clusters[cl.id]
-                SectionTitle(cl.name)
-                LabCard {
+                val nodes = st?.nodes.orEmpty()
+                dev.pocketlab.ui.components.DashHeader(cl.name, fact = if (nodes.isEmpty()) null else "${nodes.count { it.online }} of ${nodes.size} online")
+                LabCard(Modifier.padding(bottom = 10.dp)) {
                     NavRow("Cluster settings", "${cl.tokenId} · " + (if (cl.id in viaTailscale) "${cl.awayUrl} · via Tailscale" else cl.baseUrl), icon = Icons.Outlined.Hub,
                         onClick = { nav.navigate(Routes.editCluster(cl.id)) },
                         trailing = { StatusLabel(if (st?.error == null) Health.OK else Health.BAD, if (st?.error == null) "OK" else "Error") })
-                    st?.nodes?.forEach { n ->
-                        Divider()
-                        HostRow(n.name, if (n.online) Health.OK else Health.BAD, if (n.online) "Online" else "Offline",
-                            n.cpu.toFloat(), n.mem.toFloat() / n.maxMem.coerceAtLeast(1)) { nav.navigate(Routes.node(cl.id, n.name)) }
-                    }
                 }
+                if (st != null) nodes.forEach { n -> NodeCard(cl.id, n, st) }
             }
         }
         item {
-            SectionTitle("SSH hosts")
-            LabCard {
-                if (cfg.hosts.isEmpty()) Text("None yet. SSH hosts give you terminals, Docker containers and node consoles.", Modifier.padding(16.dp), color = t.textDim)
-                cfg.hosts.forEachIndexed { i, h ->
-                    if (i > 0) Divider()
-                    val st = snap.hosts[h.id]
-                    HostRow(h.name, when { st == null || st.promptOnly -> Health.OFF; st.error != null -> Health.BAD; else -> Health.OK },
-                        "${h.username}@${h.address}" + (if (h.id in viaTailscale) " · via Tailscale" else ""), st?.stats?.cpu?.toFloat(), st?.stats?.memFraction?.toFloat()) {
-                        nav.navigate(Routes.host(h.id))
-                    }
-                }
+            dev.pocketlab.ui.components.DashHeader("SSH hosts", fact = cfg.hosts.size.takeIf { it > 0 }?.let { n ->
+                "${cfg.hosts.count { snap.hosts[it.id]?.let { s -> s.loaded && s.error == null && !s.promptOnly } == true }} of $n connected" })
+            if (cfg.hosts.isEmpty()) LabCard { Text("None yet. SSH hosts give you terminals, Docker containers and node consoles.", Modifier.padding(16.dp), color = t.textDim) }
+            cfg.hosts.forEach { h ->
+                SshHostCard(h, snap.hosts[h.id], "${h.username}@${h.address}" + (if (h.id in viaTailscale) " · via Tailscale" else ""))
             }
         }
     }

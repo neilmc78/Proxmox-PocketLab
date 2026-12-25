@@ -59,6 +59,7 @@ import dev.pocketlab.ui.components.StatusLabel
 import dev.pocketlab.ui.components.bytes
 import dev.pocketlab.ui.components.pct
 import dev.pocketlab.ui.components.uptime
+import dev.pocketlab.ui.components.color
 import dev.pocketlab.ui.theme.LocalTones
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -188,14 +189,21 @@ fun GuestScreen(clusterId: String, node: String, type: String, vmid: Int) {
             item {
                 dev.pocketlab.ui.components.TopBar(g?.name ?: "#$vmid", onBack = { nav.popBackStack() })
                 if (g == null) { Text("Loading…", color = t.textDim); return@item }
-                Text("${g.type.label} ${g.vmid} · ${g.node} · Proxmox · ${cluster?.name}", color = t.textDim, style = MaterialTheme.typography.bodyMedium)
-                if (g.tags.isNotEmpty()) Text("Tags · " + g.tags.joinToString(" · "), color = t.textDim, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusLabel(g.health(), g.statusText())
-                    if (busy != null) { Spacer(Modifier.width(12.dp)); CircularProgressIndicator(Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp); Text("  $busy…", color = t.textDim) }
+                val memFrac0 = if (g.running && g.maxMem > 0) g.mem.toFloat() / g.maxMem else null
+                dev.pocketlab.ui.components.SummaryCard(
+                    title = null,
+                    subtitle = "${g.type.label} ${g.vmid} · ${g.node} · ${cluster?.name}",
+                    extra = listOfNotNull(uptime(g.uptime).takeIf { g.running }, g.tags.takeIf { it.isNotEmpty() }?.joinToString(" · ")).joinToString(" · ").ifBlank { null },
+                    pill = g.statusText(), pillColor = g.health().color(),
+                    rings = if (!g.running) emptyList() else listOfNotNull(
+                        dev.pocketlab.ui.components.Ring("CPU", g.cpu.toFloat(), "${g.maxCpu} cores"),
+                        dev.pocketlab.ui.components.Ring("Memory", memFrac0, dev.pocketlab.ui.components.usedOfTotal(g.mem, g.maxMem)),
+                        g.diskFraction?.let { dev.pocketlab.ui.components.Ring("Disk", it.toFloat(), dev.pocketlab.ui.components.usedOfTotal(g.disk, g.maxDisk)) },
+                    ),
+                )
+                if (busy != null) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp); Text("  $busy…", color = t.textDim)
                 }
-                if (g.running) Text(uptime(g.uptime), color = t.textDim, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(14.dp))
                 LabCard { NavRow("Power and actions", actionsFor(g).joinToString(", ") { it.label }, onClick = { powerSheet = true }) }
                 if (g.type == GuestType.LXC) { Spacer(Modifier.height(10.dp)); LxcDockerCard(g) }
@@ -208,17 +216,6 @@ fun GuestScreen(clusterId: String, node: String, type: String, vmid: Int) {
                     MetricCard("CPU", if (g.running) pct(g.cpu) else "–", cpu, { pct(cpu.second[it]) }, Modifier.weight(1f))
                     MetricCard("Memory", if (g.running) pct(memFrac) else "–", mem,
                         { "${pct(mem.second[it])} · ${bytes((mem.second[it] * g.maxMem).toLong())}" }, Modifier.weight(1f))
-                }
-                g.diskFraction?.let { f ->
-                    Spacer(Modifier.height(12.dp))
-                    LabCard {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("Disk", color = t.textDim, style = MaterialTheme.typography.bodyMedium)
-                            Text("${pct(f)} · ${bytes(g.disk)} of ${bytes(g.maxDisk)}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(8.dp))
-                            dev.pocketlab.ui.components.UsageBar(f.toFloat(), Modifier.fillMaxWidth())
-                        }
-                    }
                 }
                 if (g.type == GuestType.QEMU && g.running && g.maxMem > 0 && g.mem >= g.maxMem * 0.99)
                     Text("Memory at 100% usually means the QEMU guest agent / ballooning isn't reporting; Proxmox then counts all assigned RAM as used.",

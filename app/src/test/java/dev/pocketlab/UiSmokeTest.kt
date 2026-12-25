@@ -439,7 +439,7 @@ class UiSmokeTest {
 
     @Test fun lxcDisk() {
         shoot("3c-lxc-disk", open = Routes.guest("c1", "pve2", "lxc", 301))
-        compose.onNodeWithText("42% · 3.2 GiB of 7.5 GiB").assertExists()
+        compose.onNodeWithText("3.2 / 7.5 GiB").assertExists()
     }
 
     private fun withBackups() {
