@@ -41,6 +41,7 @@ import dev.pocketlab.ui.components.ErrorCard
 import dev.pocketlab.ui.components.Health
 import dev.pocketlab.ui.components.LabCard
 import dev.pocketlab.ui.components.StatusLabel
+import dev.pocketlab.ui.components.color
 import dev.pocketlab.ui.components.pct
 import dev.pocketlab.ui.theme.LocalTones
 
@@ -59,13 +60,15 @@ fun WorkloadsScreen(initialFilter: String) {
 
     RefreshList {
         item {
-            Text("Workloads", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp, bottom = 16.dp))
+            dev.pocketlab.ui.components.ScreenTitle("Workloads")
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text("Search by name, VMID, node or tag") },
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Clear, "Clear") } },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(28.dp),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = t.surface, focusedContainerColor = t.surface, unfocusedBorderColor = t.outline.copy(alpha = 0.35f)),
             )
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("All", "VM", "LXC", "Docker").forEach { f ->
@@ -95,11 +98,7 @@ fun WorkloadsScreen(initialFilter: String) {
                 if (ng.isEmpty() && q.isNotEmpty()) return@forEach
                 item(key = "n-${cl.id}-${node.name}") {
                     LabCard(Modifier.padding(bottom = 12.dp)) {
-                        Row(Modifier.fillMaxWidth().clickable { nav.navigate(Routes.node(cl.id, node.name)) }.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(node.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            StatusLabel(if (node.online) Health.OK else Health.BAD, if (node.online) "Online" else "Offline")
-                        }
+                        NodeHeaderRow(node.name, node.online) { nav.navigate(Routes.node(cl.id, node.name)) }
                         ng.forEach { g ->
                             Divider()
                             WorkloadRow(
@@ -171,18 +170,35 @@ private fun CountPill(n: Int) {
 @Composable
 fun WorkloadRow(title: String, subtitle: String, metrics: String?, health: Health, status: String, onClick: () -> Unit) {
     val t = LocalTones.current
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
+        dev.pocketlab.ui.components.StatusDot(health.color())
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                StatusLabel(health, status)
+                Text(status, style = MaterialTheme.typography.bodyMedium, color = health.color())
             }
             Spacer(Modifier.height(2.dp))
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (metrics != null) Text(metrics, style = MaterialTheme.typography.bodySmall, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = t.textDim)
+    }
+}
+
+/** A node's heading inside its card: laid out like the guest rows under it, so the statuses line up. */
+@Composable
+private fun NodeHeaderRow(name: String, online: Boolean, onClick: () -> Unit) {
+    val t = LocalTones.current
+    val h = if (online) Health.OK else Health.BAD
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        dev.pocketlab.ui.components.StatusDot(h.color())
+        Spacer(Modifier.width(14.dp))
+        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(if (online) "Online" else "Offline", style = MaterialTheme.typography.bodyMedium, color = h.color())
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = t.textDim)
     }
 }

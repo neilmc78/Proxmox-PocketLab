@@ -124,6 +124,43 @@ class Lab(val store: SecureStore) {
         }
     }
 
+    /**
+     * The quick refresh between full ones: just CPU, memory, disk and status, one Proxmox call per
+     * cluster and one stats command per SSH host. Docker, tasks and backups wait for [refresh].
+     * Skipped while a full refresh runs; targets that are erroring are left to it too.
+     */
+    suspend fun refreshLive() {
+        if (!mutex.tryLock()) return
+        try {
+            val cfg = config
+            val started = HashMap(versions)
+            coroutineScope {
+                val c = cfg.clusters.filter { _snap.value.clusters[it.id]?.let { st -> st.loaded && st.error == null } == true }
+                    .map { cl -> async { cl to runCatching { ProxmoxClient(cl).resources() }.getOrNull() } }
+                val h = cfg.hosts.filter { h -> h.pctVmid == null && _snap.value.hosts[h.id]?.let { it.loaded && it.error == null && !it.promptOnly } == true }
+                    .map { host -> async { host to runCatching { HostStatsProbe.probe(host, cfg.keys) }.getOrNull() } }
+                val clusters = c.awaitAll()
+                val hosts = h.awaitAll()
+                _snap.update { cur ->
+                    fun fresh(id: String) = versions[id] == started[id]
+                    cur.copy(
+                        clusters = cur.clusters.mapValues { (id, st) ->
+                            val r = clusters.firstOrNull { it.first.id == id }?.second
+                            if (r != null && fresh(id)) st.copy(nodes = r.first, guests = r.second) else st
+                        },
+                        hosts = cur.hosts.mapValues { (id, st) ->
+                            val r = hosts.firstOrNull { it.first.id == id }?.second
+                            if (r != null && fresh(id)) st.copy(stats = r) else st
+                        },
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                }
+            }
+        } finally {
+            mutex.unlock()
+        }
+    }
+
     suspend fun refreshCluster(id: String) {
         val cl = config.clusters.firstOrNull { it.id == id } ?: return
         val st = loadCluster(cl)

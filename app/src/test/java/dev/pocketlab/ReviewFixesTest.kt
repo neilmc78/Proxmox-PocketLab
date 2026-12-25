@@ -195,6 +195,16 @@ class ReviewFixesTest {
         assertTrue(dev.pocketlab.data.BackupRules.problems(s.copy(error = "403"), listOf(g(201)), now).isEmpty())
     }
 
+    /** Ring details: used and total in the total's unit. */
+    @Test fun usedOfTotalText() {
+        val G = 1024L * 1024 * 1024
+        assertEquals("3.4 / 62.4 GiB", dev.pocketlab.ui.components.usedOfTotal((3.4 * G).toLong(), (62.4 * G).toLong()))
+        assertEquals("0.0 / 1.6 TiB", dev.pocketlab.ui.components.usedOfTotal(20 * G, (1.6 * 1024 * G).toLong()))
+        assertEquals("–", dev.pocketlab.ui.components.usedOfTotal(1, 0))
+        assertEquals("2%", dev.pocketlab.ui.components.pctF(0.02f))          // not 1% from float rounding
+        assertEquals("41%", dev.pocketlab.ui.components.pctF(0.4199f))
+    }
+
     /** Snippets: scope decides where they show; a config saved before snippets existed gets the starters. */
     @Test fun snippetScopes() {
         val S = dev.pocketlab.data.Snippet

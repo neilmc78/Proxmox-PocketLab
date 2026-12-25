@@ -121,9 +121,12 @@ fun PocketlabRoot(startRoute: String = "overview", poll: Boolean = true, openRou
     // Poll while the app is visible; stop in the background (no battery drain, no idle SSH traffic).
     if (poll) LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // Everything every 15 s; in between, just the live numbers every 5 s (Proxmox itself
+            // recalculates them every 10 s, so faster would only redraw the same values).
+            var tick = 0
             while (true) {
-                lab.refresh()
-                delay(15_000)
+                if (tick++ % 3 == 0) lab.refresh() else lab.refreshLive()
+                delay(5_000)
             }
         }
     }

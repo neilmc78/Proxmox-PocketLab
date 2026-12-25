@@ -94,10 +94,22 @@ fun NodeScreen(clusterId: String, nodeName: String) {
         item {
             TopBar(nodeName, onBack = { nav.popBackStack() })
             if (node == null) { Text("Loading…", color = t.textDim); return@item }
-            Text("Proxmox node · ${node.maxCpu} CPUs · ${bytes(node.maxMem)} RAM", color = t.textDim)
-            StatusLabel(if (node.online) Health.OK else Health.BAD, if (node.online) "Online · ${uptime(node.uptime)}" else "Offline", Modifier.padding(vertical = 6.dp))
-            Spacer(Modifier.height(8.dp))
-            LabCard {
+            val up = guests.count { it.running && !it.template }
+            dev.pocketlab.ui.components.SummaryCard(
+                title = null,
+                subtitle = if (node.online) "${uptime(node.uptime)} · $up of ${guests.count { !it.template }} guests running" else "Offline",
+                subtitleColor = if (node.online) t.textDim else t.bad,
+                pill = if (node.online) "Online" else "Offline", pillColor = if (node.online) t.ok else t.bad,
+                rings = if (!node.online) emptyList() else listOf(
+                    dev.pocketlab.ui.components.Ring("CPU", node.cpu.toFloat(), "${node.maxCpu} threads"),
+                    dev.pocketlab.ui.components.Ring("Memory", if (node.maxMem > 0) node.mem.toFloat() / node.maxMem else null,
+                        dev.pocketlab.ui.components.usedOfTotal(node.mem, node.maxMem)),
+                    dev.pocketlab.ui.components.Ring("Disk", if (node.maxDisk > 0) node.disk.toFloat() / node.maxDisk else null,
+                        dev.pocketlab.ui.components.usedOfTotal(node.disk, node.maxDisk)),
+                ),
+            )
+            if (node.online) Spacer(Modifier.height(12.dp))
+            if (node.online) LabCard {
                 Column(Modifier.padding(16.dp)) {
                     val now = System.currentTimeMillis() / 1000
                     val memFrac = node.mem.toDouble() / node.maxMem.coerceAtLeast(1)
@@ -182,12 +194,24 @@ fun HostScreen(hostId: String) {
             TopBar(host.name, onBack = { nav.popBackStack() }) {
                 IconButton(onClick = { nav.navigate(Routes.editHost(hostId)) }) { Icon(Icons.Outlined.Edit, "Edit") }
             }
-            Text("${host.username}@${host.address}:${host.port} · SSH", color = t.textDim)
-            when {
-                st == null || !st.loaded -> StatusLabel(Health.OFF, "Connecting…", Modifier.padding(vertical = 6.dp))
-                st.error != null -> StatusLabel(Health.BAD, "Unreachable", Modifier.padding(vertical = 6.dp))
-                else -> StatusLabel(Health.OK, "Connected" + (st.stats?.uptimeSec?.let { " · ${uptime(it)}" } ?: ""), Modifier.padding(vertical = 6.dp))
+            val (pill, pillColor) = when {
+                st == null || !st.loaded -> "Connecting…" to t.textDim
+                st.error != null -> "Unreachable" to t.bad
+                else -> "Connected" to t.ok
             }
+            val stats = st?.stats
+            dev.pocketlab.ui.components.SummaryCard(
+                title = null,
+                subtitle = "${host.username}@${host.address}:${host.port}",
+                extra = listOfNotNull(stats?.uptimeSec?.let { uptime(it) }, stats?.load?.let { "load $it" }).joinToString(" · ").ifBlank { null },
+                pill = pill, pillColor = pillColor,
+                rings = if (stats == null) emptyList() else listOf(
+                    dev.pocketlab.ui.components.Ring("CPU", stats.cpu?.toFloat(), stats.load?.let { "load ${it.substringBefore(' ')}" } ?: "now"),
+                    dev.pocketlab.ui.components.Ring("Memory", stats.memFraction?.toFloat(),
+                        if (stats.memUsed != null && stats.memTotal != null) dev.pocketlab.ui.components.usedOfTotal(stats.memUsed, stats.memTotal) else "–"),
+                ),
+            )
+            Spacer(Modifier.height(4.dp))
             st?.hostKey?.let { hk ->
                 var show by remember { mutableStateOf(false) }
                 ErrorCard(if (hk.mismatch) "Host key changed!" else "Host key not trusted yet", "Review" to { show = true })
@@ -198,15 +222,6 @@ fun HostScreen(hostId: String) {
                     }, onDismiss = { show = false })
             }
             if (st?.error != null && st.hostKey == null) ErrorCard(st.error)
-            st?.stats?.let { s ->
-                Spacer(Modifier.height(8.dp))
-                LabCard {
-                    KeyValueRow("CPU", (s.cpu?.let(::pct) ?: "–") + (s.load?.let { "   (load $it)" } ?: ""))
-                    Divider()
-                    KeyValueRow("Memory", if (s.memUsed != null && s.memTotal != null)
-                        "${bytes(s.memUsed)} of ${bytes(s.memTotal)} · ${pct(s.memFraction ?: 0.0)}" else "–")
-                }
-            }
             Spacer(Modifier.height(12.dp))
             Button(onClick = { openTerminal(nav, t, host.name, host) }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Terminal, null); Text("  Open terminal") }
         }

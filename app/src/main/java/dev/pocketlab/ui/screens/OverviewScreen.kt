@@ -48,6 +48,15 @@ import dev.pocketlab.ui.components.SectionTitle
 import dev.pocketlab.ui.components.Sheet
 import dev.pocketlab.ui.components.StatusLabel
 import dev.pocketlab.ui.components.ago
+import dev.pocketlab.ui.components.color
+import dev.pocketlab.ui.components.DashHeader
+import dev.pocketlab.ui.components.DotRow
+import dev.pocketlab.ui.components.MachineCard
+import dev.pocketlab.ui.components.Pill
+import dev.pocketlab.ui.components.Ring
+import dev.pocketlab.ui.components.SummaryCard
+import dev.pocketlab.ui.components.uptime
+import dev.pocketlab.ui.components.usedOfTotal
 import dev.pocketlab.ui.theme.LocalTones
 
 private data class Attention(val title: String, val detail: String, val health: Health, val route: String)
@@ -103,22 +112,17 @@ fun OverviewScreen() {
 
     RefreshList {
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Dns, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("Pocketlab", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Pocketlab", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (totalHosts == 0) "Nothing connected yet" else "$reporting of $totalHosts hosts reporting · ${ago(snap.updatedAt)}",
+                        color = t.textDim, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 FilledTonalIconButton(onClick = { addSheet = true }) { Icon(Icons.Outlined.Add, "Add") }
-            }
-            Text("Overview", fontSize = 44.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
-            Text(
-                if (totalHosts == 0) "Nothing connected yet" else "$reporting of $totalHosts hosts reporting · Updated ${ago(snap.updatedAt)}",
-                color = t.textDim, style = MaterialTheme.typography.bodyMedium,
-            )
-            Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.MonitorHeart, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(10.dp))
-                Text("$running", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text("  workloads running", color = t.textDim)
             }
         }
 
@@ -143,81 +147,68 @@ fun OverviewScreen() {
             return@RefreshList
         }
 
-        item {
-            SectionTitle("Needs attention") {
-                TextButton(onClick = { nav.navigate("guide") }) { Text("How to set up"); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+        // One summary card per Proxmox cluster: rings for the whole cluster.
+        cfg.clusters.forEach { cl ->
+            val st = snap.clusters[cl.id]
+            item(key = "cluster-${cl.id}") {
+                Spacer(Modifier.height(12.dp))
+                ClusterCard(cl.name, st) { nav.navigate("hosts") }
             }
+        }
+
+        item {
+            DashHeader("Needs attention", link = "How to set up") { nav.navigate("guide") }
             // Proxmox nodes with no SSH host yet: the next setup step, until it's done.
             val noSsh = cfg.clusters.flatMap { cl -> snap.clusters[cl.id]?.nodes.orEmpty().filter { cfg.nodeHost(cl.id, it.name) == null } }
-            if (noSsh.isNotEmpty()) {
-                LabCard(Modifier.padding(bottom = 10.dp)) {
-                    noSsh.forEachIndexed { i, n ->
-                        if (i > 0) Divider()
-                        NavRow("Now set up SSH for ${n.name}", "Node shell, VM/LXC consoles and Docker in LXCs",
-                            icon = Icons.Outlined.Terminal, onClick = { nav.navigate(Routes.editHost()) })
-                    }
-                }
-            }
-            if (attention.isEmpty()) Text("Nothing needs attention right now.", color = t.textDim)
-            else LabCard {
+            if (noSsh.isEmpty() && attention.isEmpty()) {
+                LabCard { DotRow("All good", t.ok, detail = "Nothing needs attention right now") }
+            } else LabCard {
                 attention.forEachIndexed { i, a ->
                     if (i > 0) Divider()
-                    NavRow(a.title, a.detail, onClick = { nav.navigate(a.route) },
-                        trailing = { StatusLabel(a.health, "") })
+                    DotRow(a.title, a.health.color(), detail = a.detail, onClick = { nav.navigate(a.route) })
                 }
+                noSsh.forEachIndexed { i, n ->
+                    if (i > 0 || attention.isNotEmpty()) Divider()
+                    DotRow("Now set up SSH for ${n.name}", MaterialTheme.colorScheme.primary,
+                        detail = "Node shell, VM/LXC consoles and Docker in LXCs", onClick = { nav.navigate(Routes.editHost()) })
+                }
+            }
+        }
+
+        if (allNodes.isNotEmpty()) item {
+            DashHeader("Nodes", fact = "${allNodes.count { it.online }} of ${allNodes.size} online")
+            cfg.clusters.forEach { cl ->
+                val st = snap.clusters[cl.id] ?: return@forEach
+                st.nodes.forEach { n -> NodeCard(cl.id, n, st) }
             }
         }
 
         val tasks = snap.clusters.values.flatMap { it.tasks }.sortedByDescending { it.start }
         if (tasks.isNotEmpty()) item {
-            SectionTitle("Recent tasks") { ViewAll { nav.navigate("tasks") } }
+            DashHeader("Recent tasks", link = "See all") { nav.navigate("tasks") }
             val now = System.currentTimeMillis() / 1000
             LabCard {
                 tasks.take(4).forEachIndexed { i, task ->
                     if (i > 0) Divider()
-                    TaskRow(task, now)
+                    TaskLine(task, now)
                 }
             }
         }
 
-        item {
-            SectionTitle("Hosts") { ViewAll { nav.navigate("hosts") } }
-            // Same order as the Hosts tab: Proxmox clusters first, then SSH hosts.
-            cfg.clusters.forEach { cl ->
-                val st = snap.clusters[cl.id]
-                Text("${cl.name} · Proxmox", style = MaterialTheme.typography.labelLarge, color = t.textDim, modifier = Modifier.padding(top = if (cl == cfg.clusters.first()) 0.dp else 16.dp, bottom = 8.dp))
-                LabCard {
-                    if (st?.nodes.isNullOrEmpty()) Text(if (st?.error != null) st.error else "Loading…", Modifier.padding(16.dp), color = t.textDim)
-                    st?.nodes?.forEachIndexed { i, n ->
-                        if (i > 0) Divider()
-                        HostRow(n.name, if (n.online) Health.OK else Health.BAD, if (n.online) "Online" else "Offline",
-                            n.cpu.toFloat(), n.mem.toFloat() / n.maxMem.coerceAtLeast(1)) { nav.navigate(Routes.node(cl.id, n.name)) }
-                    }
-                }
-            }
-            if (cfg.hosts.isNotEmpty()) {
-                Text("SSH hosts", style = MaterialTheme.typography.labelLarge, color = t.textDim, modifier = Modifier.padding(top = if (cfg.clusters.isEmpty()) 0.dp else 16.dp, bottom = 8.dp))
-                LabCard {
-                    cfg.hosts.forEachIndexed { i, h ->
-                        if (i > 0) Divider()
-                        val st = snap.hosts[h.id]
-                        val health = when { st == null || !st.loaded || st.promptOnly -> Health.OFF; st.error != null -> Health.BAD; else -> Health.OK }
-                        HostRow(h.name, health, when { st == null || !st.loaded -> "Connecting…"; st.promptOnly -> "Password on connect"; st.error != null -> "Unreachable"; else -> "Connected" },
-                            st?.stats?.cpu?.toFloat(), st?.stats?.memFraction?.toFloat()) { nav.navigate(Routes.host(h.id)) }
-                    }
-                }
-            }
+        if (cfg.hosts.isNotEmpty()) item {
+            val ok = cfg.hosts.count { snap.hosts[it.id]?.let { st -> st.loaded && st.error == null && !st.promptOnly } == true }
+            DashHeader("SSH hosts", fact = "$ok of ${cfg.hosts.size} connected")
+            cfg.hosts.forEach { h -> SshHostCard(h, snap.hosts[h.id]) }
         }
 
         if (containers.isNotEmpty()) item {
-            SectionTitle("Services") { ViewAll { nav.navigate(Routes.workloads("Docker")) } }
+            DashHeader("Services", link = "See all") { nav.navigate(Routes.workloads("Docker")) }
             LabCard {
-                val shown = containers.sortedBy { it.healthState().ordinal }.take(6)
-                shown.forEachIndexed { i, c ->
+                containers.sortedBy { it.healthState().ordinal }.take(6).forEachIndexed { i, c ->
                     if (i > 0) Divider()
-                    NavRow(c.name, c.composeProject?.let { "$it / ${c.composeService}" } ?: c.image,
-                        onClick = { nav.navigate(Routes.container(c.hostId, c.id)) },
-                        trailing = { StatusLabel(c.healthState(), c.statusText()) })
+                    DotRow(c.name, c.healthState().color(), trailing = c.statusText(),
+                        detail = c.composeProject?.let { "$it / ${c.composeService}" } ?: c.image,
+                        onClick = { nav.navigate(Routes.container(c.hostId, c.id)) })
                 }
             }
         }
@@ -234,9 +225,82 @@ fun OverviewScreen() {
     }
 }
 
+/** A Proxmox node: uptime, running/stopped guests, CPU and RAM. Overview and Hosts. */
 @Composable
-private fun ViewAll(onClick: () -> Unit) = TextButton(onClick = onClick) {
-    Text("View all"); Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+fun NodeCard(clusterId: String, n: dev.pocketlab.proxmox.PveNode, st: dev.pocketlab.data.ClusterState) {
+    val nav = LocalNav.current
+    val t = LocalTones.current
+    val here = st.guests.filter { it.node == n.name && !it.template }
+    val up = here.count { it.running }
+    MachineCard(
+        name = n.name,
+        status = if (n.online) uptime(n.uptime) else "Offline",
+        statusColor = if (n.online) t.textDim else t.bad,
+        icon = Icons.Outlined.Dns,
+        right1 = if (here.isEmpty()) null else "$up running", right1Color = if (up > 0) t.ok else t.textDim,
+        right2 = (here.size - up).takeIf { it > 0 }?.let { "$it stopped" },
+        cpu = if (n.online) n.cpu.toFloat() else null,
+        mem = if (n.online && n.maxMem > 0) n.mem.toFloat() / n.maxMem else null,
+    ) { nav.navigate(Routes.node(clusterId, n.name)) }
+}
+
+/** An SSH host: status (or [address]), running/stopped containers, CPU and RAM. */
+@Composable
+fun SshHostCard(h: dev.pocketlab.data.SshHost, st: dev.pocketlab.data.HostState?, address: String? = null) {
+    val nav = LocalNav.current
+    val t = LocalTones.current
+    val up = st?.containers?.count { it.running } ?: 0
+    val down = (st?.containers?.size ?: 0) - up
+    MachineCard(
+        name = h.name,
+        status = when {
+            st == null || !st.loaded -> "Connecting…"
+            st.promptOnly -> "Password on connect"
+            st.error != null -> "Unreachable"
+            address != null -> address
+            else -> st.stats?.uptimeSec?.let { uptime(it) } ?: "Connected"
+        },
+        statusColor = if (st?.error != null) t.bad else t.textDim,
+        icon = Icons.Outlined.Terminal,
+        right1 = if (up + down == 0) null else "$up running", right1Color = if (up > 0) t.ok else t.textDim,
+        right2 = down.takeIf { it > 0 }?.let { "$it stopped" },
+        cpu = st?.stats?.cpu?.toFloat(), mem = st?.stats?.memFraction?.toFloat(),
+    ) { nav.navigate(Routes.host(h.id)) }
+}
+
+/** A cluster at a glance: name, node and guest counts, and rings for CPU, memory and storage. */
+@Composable
+private fun ClusterCard(name: String, st: dev.pocketlab.data.ClusterState?, onClick: () -> Unit) {
+    val t = LocalTones.current
+    val online = st?.nodes.orEmpty().filter { it.online }
+    val guests = st?.guests.orEmpty().filter { !it.template }
+    val up = guests.count { it.running }
+    val threads = online.sumOf { it.maxCpu }
+    val cpu = if (threads > 0) (online.sumOf { it.cpu * it.maxCpu } / threads).toFloat() else null
+    val memUsed = online.sumOf { it.mem }; val memTotal = online.sumOf { it.maxMem }
+    // Shared storage (NFS, Ceph…) is listed under every node: count it once.
+    val stores = online.flatMap { it.storages }.filter { it.available && it.total > 0 }.distinctBy { if (it.shared) it.name else "${it.node}/${it.name}" }
+    val diskUsed = stores.sumOf { it.used }; val diskTotal = stores.sumOf { it.total }
+    val broken = st?.error != null && st.nodes.isEmpty()
+    SummaryCard(
+        title = name,
+        subtitle = when {
+            st == null || (!st.loaded && st.error == null) -> "Loading…"
+            broken -> st.error!!
+            else -> listOfNotNull(
+                "${st.nodes.size} node" + if (st.nodes.size == 1) "" else "s",
+                "$up running", (guests.size - up).takeIf { it > 0 }?.let { "$it stopped" },
+            ).joinToString(" · ")
+        },
+        subtitleColor = if (broken) t.bad else t.textDim,
+        pill = if (st != null && st.nodes.isNotEmpty()) (if (st.nodes.size > 1) "Cluster" else "Standalone") else null,
+        rings = if (online.isEmpty()) emptyList() else listOf(
+            Ring("CPU", cpu, "$threads threads"),
+            Ring("Memory", if (memTotal > 0) memUsed.toFloat() / memTotal else null, usedOfTotal(memUsed, memTotal)),
+            Ring("Storage", if (diskTotal > 0) diskUsed.toFloat() / diskTotal else null, usedOfTotal(diskUsed, diskTotal)),
+        ),
+        onClick = onClick,
+    )
 }
 
 @Composable

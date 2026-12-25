@@ -43,6 +43,7 @@ import dev.pocketlab.ui.components.LabCard
 import dev.pocketlab.ui.components.NavRow
 import dev.pocketlab.ui.components.StatusLabel
 import dev.pocketlab.ui.components.TopBar
+import dev.pocketlab.ui.components.color
 import dev.pocketlab.ui.theme.LocalTones
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -117,6 +118,16 @@ fun TaskRow(task: PveTask, now: Long) {
     NavRow(taskTitle(task), if (task.failed) "${task.status}\n$meta" else meta,
         onClick = { nav.navigate(Routes.taskLog(task.clusterId, task.node, task.upid)) },
         trailing = { StatusLabel(task.health(), if (task.failed) "Failed" else task.statusText(now)) })
+}
+
+/** Overview's compact line: dot, what and on what, how long ago; a failure's message under it. */
+@Composable
+fun TaskLine(task: PveTask, now: Long) {
+    val nav = LocalNav.current
+    dev.pocketlab.ui.components.DotRow(taskTitle(task), task.health().color(),
+        trailing = if (task.running) "running" else taskAgo(now - task.start),
+        detail = if (task.failed) task.status else null,
+        onClick = { nav.navigate(Routes.taskLog(task.clusterId, task.node, task.upid)) })
 }
 
 /** Overview → Recent tasks → View all. */

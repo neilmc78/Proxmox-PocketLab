@@ -124,6 +124,9 @@ class UiSmokeTest {
 
     @Test fun overview() {
         shoot("1-overview")
+        // Cluster card: three nodes make a "Cluster", with rings for the online ones.
+        compose.onNodeWithText("Cluster").assertExists()
+        compose.onNodeWithText("Memory").assertExists()
         compose.onNodeWithText("Needs attention").assertExists()
         // pve3 offline + exited(1) container should be flagged.
         assertTrue(compose.onAllNodesWithText("Node offline").fetchSemanticsNodes().isNotEmpty())
@@ -436,7 +439,7 @@ class UiSmokeTest {
 
     @Test fun lxcDisk() {
         shoot("3c-lxc-disk", open = Routes.guest("c1", "pve2", "lxc", 301))
-        compose.onNodeWithText("42% · 3.2 GiB of 7.5 GiB").assertExists()
+        compose.onNodeWithText("3.2 / 7.5 GiB").assertExists()
     }
 
     private fun withBackups() {

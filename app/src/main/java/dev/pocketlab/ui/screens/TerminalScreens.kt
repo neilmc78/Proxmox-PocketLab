@@ -75,7 +75,7 @@ fun TerminalTab() {
     val cfg = labConfig()
     RefreshList(onRefresh = {}) {
         item {
-            Text("Terminal", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp))
+            dev.pocketlab.ui.components.ScreenTitle("Terminal")
             if (sessions.isNotEmpty()) {
                 SectionTitle("Open sessions")
                 LabCard {
