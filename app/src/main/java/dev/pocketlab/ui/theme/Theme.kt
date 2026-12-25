@@ -9,7 +9,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import dev.pocketlab.R
 import dev.pocketlab.data.Appearance
 import dev.pocketlab.data.ThemeMode
 
@@ -58,6 +66,24 @@ val Accents = linkedMapOf(
     "Purple" to c(0xA066F0), "Pink" to c(0xE8457F), "Slate" to c(0x8A97AD),
 )
 
+/** Outfit (SIL OFL, licenses/Outfit-OFL.txt): one variable font file, every weight from it. */
+@OptIn(ExperimentalTextApi::class)
+val Outfit = FontFamily(listOf(FontWeight.Light, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map {
+    Font(R.font.outfit, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
+})
+
+private fun TextStyle.outfit() = copy(fontFamily = Outfit)
+
+private val AppTypography = Typography().run {
+    Typography(
+        displayLarge = displayLarge.outfit(), displayMedium = displayMedium.outfit(), displaySmall = displaySmall.outfit(),
+        headlineLarge = headlineLarge.outfit(), headlineMedium = headlineMedium.outfit(), headlineSmall = headlineSmall.outfit(),
+        titleLarge = titleLarge.outfit(), titleMedium = titleMedium.outfit(), titleSmall = titleSmall.outfit(),
+        bodyLarge = bodyLarge.outfit(), bodyMedium = bodyMedium.outfit(), bodySmall = bodySmall.outfit(),
+        labelLarge = labelLarge.outfit(), labelMedium = labelMedium.outfit(), labelSmall = labelSmall.outfit(),
+    )
+}
+
 val LocalTones = staticCompositionLocalOf { Palettes.first().dark }
 
 @Composable
@@ -92,9 +118,11 @@ fun PocketlabTheme(appearance: Appearance, content: @Composable () -> Unit) {
         error = t.bad, errorContainer = t.bad, onErrorContainer = Color.White,
     )
     CompositionLocalProvider(LocalTones provides t) {
-        MaterialTheme(colorScheme = scheme) {
-            // Text outside a Surface would otherwise fall back to black, invisible on dark themes.
-            CompositionLocalProvider(LocalContentColor provides t.text, content = content)
+        MaterialTheme(colorScheme = scheme, typography = AppTypography) {
+            // Text outside a Surface would otherwise fall back to black, invisible on dark themes;
+            // and plain Text() with no style would fall back to the system font.
+            CompositionLocalProvider(LocalContentColor provides t.text,
+                androidx.compose.material3.LocalTextStyle provides AppTypography.bodyLarge, content = content)
         }
     }
 }

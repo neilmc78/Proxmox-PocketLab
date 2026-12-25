@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.pocketlab.ui.theme.LocalTones
 
-val CardShape = RoundedCornerShape(22.dp)
+val CardShape = RoundedCornerShape(24.dp)
 
 @Composable
 fun LabCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -65,7 +65,7 @@ fun LabCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, conten
             .fillMaxWidth()
             .clip(CardShape)
             .background(t.surface)
-            .border(1.dp, t.outline.copy(alpha = 0.6f), CardShape)
+            .border(1.dp, t.outline.copy(alpha = 0.35f), CardShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         content = content,
     )

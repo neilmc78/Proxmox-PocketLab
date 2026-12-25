@@ -222,7 +222,7 @@ fun SettingsScreen() {
             LabCard { SettingsBackupRows() }
             SectionTitle("About")
             Text("Pocketlab $version · open source, built for you.", color = t.textDim)
-            Text("Terminal: ConnectBot termlib (Apache 2.0) · SSH: sshj (Apache 2.0)", color = t.textDim, style = MaterialTheme.typography.bodySmall)
+            Text("Terminal: ConnectBot termlib (Apache 2.0) · SSH: sshj (Apache 2.0) · Font: Outfit (SIL OFL 1.1)", color = t.textDim, style = MaterialTheme.typography.bodySmall)
         }
     }
     if (confirmClose) AlertDialog(onDismissRequest = { confirmClose = false },
