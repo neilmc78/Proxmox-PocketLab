@@ -369,4 +369,17 @@ class ReviewFixesTest {
         assertFalse(newer("1.0.12", "1.0.12-dev.4"))                              // a dev build counts as its base
         assertTrue(newer("1.0.13", "1.0.12-dev.4"))
     }
+
+    @Test fun closingATerminalEndsItsTmuxSessionOnly() {
+        // Checked against real tmux: kills "pocketlab-x", leaves "pocketlab-x-2", exits 0 when already gone.
+        assertEquals("tmux kill-session -t '=pocketlab-x' 2>/dev/null; true", dev.pocketlab.ssh.Tmux.killCommand("pocketlab-x"))
+    }
+
+    @Test fun updateLinksStayOnThisRepository() {
+        val evil = """{"tag_name":"v9.0.0","html_url":"https://evil.example/phish",
+            "assets":[{"name":"pocketlab-9.0.0-arm64-v8a.apk","browser_download_url":"https://github.com/someone-else/repo/releases/download/v9/x.apk"}]}"""
+        val r = dev.pocketlab.data.Updates.parse(evil, listOf("arm64-v8a"))
+        assertEquals(dev.pocketlab.data.Updates.LATEST_URL, r.url)
+        assertNull(r.apkUrl)
+    }
 }

@@ -86,7 +86,7 @@ fun TerminalTab() {
                         NavRow(s.title, (s.command ?: "${s.host.username}@${s.host.address}") + " · " + when (st) {
                             TermState.Connected -> "connected"; TermState.Connecting -> "connecting"; else -> "closed"
                         }, icon = Icons.Outlined.Terminal, onClick = { nav.navigate(Routes.term(s.id)) }, trailing = {
-                            IconButton(onClick = { TerminalSessions.close(s.id) }) { Icon(Icons.Outlined.Close, "Close") }
+                            IconButton(onClick = { TerminalSessions.close(s.id, endShell = true) }) { Icon(Icons.Outlined.Close, "Close") }
                         })
                     }
                 }
@@ -163,7 +163,7 @@ fun TermScreen(sessionId: String) {
                     DropdownMenuItem({ Text("Larger text") }, onClick = { fontSp = (fontSp + 1).coerceAtMost(28) })
                     DropdownMenuItem({ Text("Smaller text") }, onClick = { fontSp = (fontSp - 1).coerceAtLeast(7) })
                     DropdownMenuItem({ Text("Reconnect") }, onClick = { menu = false; TerminalSessions.reconnect(session) })
-                    DropdownMenuItem({ Text("Close session") }, onClick = { menu = false; TerminalSessions.close(session.id); nav.popBackStack() })
+                    DropdownMenuItem({ Text("Close session") }, onClick = { menu = false; TerminalSessions.close(session.id, endShell = true); nav.popBackStack() })
                 }
             }
         }
