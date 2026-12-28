@@ -240,9 +240,11 @@ fun GuestScreen(clusterId: String, node: String, type: String, vmid: Int) {
                 item {
                     SectionTitle("Snapshots") { TextButton(onClick = { snapSheet = true }) { Icon(Icons.Outlined.PhotoCamera, null); Text("  Take") } }
                     LabCard {
-                        if (list.isEmpty()) Text("No snapshots.", Modifier.padding(16.dp), color = t.textDim)
-                        list.forEachIndexed { i, s ->
-                            if (i > 0) Divider()
+                        Text(SNAPSHOTS_EXPLAINED, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
+                            color = t.textDim, style = MaterialTheme.typography.bodySmall)
+                        if (list.isEmpty()) { Divider(); Text("No snapshots.", Modifier.padding(16.dp), color = t.textDim) }
+                        list.forEachIndexed { _, s ->
+                            Divider()
                             NavRow(s.name, listOfNotNull(s.time?.let { DateFormat.getDateTimeInstance().format(Date(it * 1000)) }, s.description.takeIf { it.isNotBlank() }).joinToString(" · "),
                                 onClick = { rollbackTo = s }, trailing = { Text("Roll back", color = MaterialTheme.colorScheme.primary) })
                         }

@@ -529,6 +529,21 @@ class UiSmokeTest {
         compose.onNodeWithText("Back up to nas").assertExists()
     }
 
+    /** Backups and snapshots say what each is; a backup opens the restore sheet, which won't replace a running guest. */
+    @Test fun restoreBackup() {
+        withBackups()
+        shoot("3f-guest-backups-explained", open = Routes.guest("c1", "pve2", "lxc", 301))
+        compose.onNodeWithText(dev.pocketlab.ui.screens.BACKUPS_EXPLAINED).assertExists()
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Restore"))
+        compose.onNodeWithText("Restore").performClick()
+        compose.waitForIdle()
+        snap("3g-restore-sheet")
+        compose.onNodeWithText("Shut pihole down first", substring = true).assertExists()
+        compose.onNodeWithText("Replace pihole…").assertIsNotEnabled()
+        compose.onNodeWithText("As a new guest").performClick()
+        compose.onNodeWithText("Restore as a new guest").assertIsEnabled()
+    }
+
     @Test fun fullStorageNeedsAttention() {
         shoot("1-overview")
         compose.onNodeWithText("Storage 94% full · 1.7 TiB of 1.8 TiB").assertExists()

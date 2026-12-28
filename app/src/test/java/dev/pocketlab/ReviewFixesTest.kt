@@ -392,4 +392,11 @@ class ReviewFixesTest {
         assertEquals("apt update && apt full-upgrade; printf '\\nFinished. Press Enter to close.'; read _", p.upgradeCommand(root = true))
         assertTrue(p.upgradeCommand(root = false).startsWith("sudo apt update && sudo apt full-upgrade"))
     }
+
+    @Test fun restoreForms() {
+        val qemu = dev.pocketlab.proxmox.restoreForm(dev.pocketlab.proxmox.GuestType.QEMU, "nas:backup/vzdump-qemu-202.vma.zst", 202, replace = true)
+        assertEquals(mapOf("vmid" to "202", "archive" to "nas:backup/vzdump-qemu-202.vma.zst", "force" to "1"), qemu)
+        val lxc = dev.pocketlab.proxmox.restoreForm(dev.pocketlab.proxmox.GuestType.LXC, "local:backup/vzdump-lxc-301.tar.zst", 105, replace = false)
+        assertEquals(mapOf("vmid" to "105", "ostemplate" to "local:backup/vzdump-lxc-301.tar.zst", "restore" to "1", "unique" to "1"), lxc)
+    }
 }

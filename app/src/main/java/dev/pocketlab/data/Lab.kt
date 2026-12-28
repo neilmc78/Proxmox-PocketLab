@@ -69,6 +69,9 @@ class Lab(val store: SecureStore) {
     private val _runs = MutableStateFlow<Map<String, BackupRun>>(emptyMap())
     /** Guest key → backup started from this phone. */
     val backupRuns: StateFlow<Map<String, BackupRun>> = _runs.asStateFlow()
+    private val _restores = MutableStateFlow<Map<String, RestoreRun>>(emptyMap())
+    /** Restores started from this phone, by the guest they were started from. */
+    val restoreRuns: StateFlow<Map<String, RestoreRun>> = _restores.asStateFlow()
     private val backupLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     val config get() = store.config.value
@@ -251,6 +254,27 @@ class Lab(val store: SecureStore) {
             _runs.update { m -> m[g.key]?.takeIf { it.upid == upid }?.let { m + (g.key to it.copy(exit = exit ?: "Lost track of it: check the task log")) } ?: m }
             refreshBackups(g.clusterId)
         }
+    }
+
+    /** Restores [b] over [g] ([replace]) or as a new guest; followed until it finishes. Returns the guest ID. */
+    suspend fun startRestore(g: PveGuest, b: dev.pocketlab.proxmox.PveBackup, replace: Boolean): Int {
+        val c = client(g.clusterId) ?: throw java.io.IOException("Cluster not found")
+        val vmid = if (replace) g.vmid else c.nextVmid()
+        val upid = c.restore(g, b, vmid, replace)
+        _restores.update { it + (g.key to RestoreRun(upid, b.ctime, vmid, replace)) }
+        scope.launch {
+            var exit: String? = null
+            val deadline = System.currentTimeMillis() + 6 * 3_600_000L
+            var misses = 0
+            while (exit == null && System.currentTimeMillis() < deadline) {
+                kotlinx.coroutines.delay(4_000)
+                runCatching { c.taskExit(g.node, upid) }.onSuccess { exit = it; misses = 0 }.onFailure { misses++ }
+                if (misses > 450) break
+            }
+            _restores.update { m -> m[g.key]?.takeIf { it.upid == upid }?.let { m + (g.key to it.copy(exit = exit ?: "Lost track of it: check the task log")) } ?: m }
+            refreshCluster(g.clusterId)
+        }
+        return vmid
     }
 
     private suspend fun loadCluster(cl: ProxmoxCluster): ClusterState = try {
