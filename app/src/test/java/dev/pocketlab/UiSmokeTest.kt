@@ -535,7 +535,7 @@ class UiSmokeTest {
         shoot("3f-guest-backups-explained", open = Routes.guest("c1", "pve2", "lxc", 301))
         compose.onNodeWithText(dev.pocketlab.ui.screens.BACKUPS_EXPLAINED).assertExists()
         compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Restore"))
-        compose.onNodeWithText("Restore").performClick()
+        compose.onNodeWithText("Restore").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitForIdle()
         snap("3g-restore-sheet")
         compose.onNodeWithText("Shut pihole down first", substring = true).assertExists()

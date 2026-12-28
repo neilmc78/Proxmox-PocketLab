@@ -249,9 +249,10 @@ fun GuestScreen(clusterId: String, node: String, type: String, vmid: Int) {
                                 onClick = { rollbackTo = s }, trailing = { Text("Roll back", color = MaterialTheme.colorScheme.primary) })
                         }
                     }
-                    Spacer(Modifier.height(80.dp))
                 }
             }
+            // Room under the Connect button, so the last row (a backup, a snapshot) can be scrolled clear of it.
+            item { Spacer(Modifier.height(80.dp)) }
         }
         if (g != null) ExtendedFloatingActionButton(
             onClick = { connectSheet = true }, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
