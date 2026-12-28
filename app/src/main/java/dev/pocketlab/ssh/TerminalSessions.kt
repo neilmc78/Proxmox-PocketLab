@@ -170,7 +170,14 @@ object Tmux {
     fun wrap(name: String, command: String?): String {
         val run = command?.let { " " + q(it) } ?: ""
         val fallback = command?.let { "exec sh -c " + q(it) } ?: "exec \"\${SHELL:-/bin/sh}\" -l"
-        val script = "if command -v tmux >/dev/null 2>&1; then exec tmux new-session -A -s ${q(name)}$run; " +
+        // Create the session if it isn't there (an existing one is just reattached), then attach. Before
+        // attaching, tell tmux not to use the alternate screen for xterm clients: its output then
+        // scrolls into the app's own scrollback, so swiping up scrolls back (the app's terminal has no
+        // mouse support for tmux's own scrolling). Added once per tmux server, never duplicated.
+        val script = "if command -v tmux >/dev/null 2>&1; then " +
+            "tmux new-session -d -s ${q(name)}$run 2>/dev/null; " +
+            "tmux show -sv terminal-overrides 2>/dev/null | grep -qF 'smcup@' || tmux set -sa terminal-overrides ',xterm*:smcup@:rmcup@'; " +
+            "exec tmux attach -t ${q("=$name")}; " +
             "else printf '%s\\r\\n' 'tmux is not installed here: this session ends if the connection drops (apt install tmux to keep it).'; $fallback; fi"
         return "sh -c " + q(script)
     }

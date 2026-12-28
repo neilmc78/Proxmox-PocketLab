@@ -241,9 +241,12 @@ fun NodeCard(clusterId: String, n: dev.pocketlab.proxmox.PveNode, st: dev.pocket
     val t = LocalTones.current
     val here = st.guests.filter { it.node == n.name && !it.template }
     val up = here.count { it.running }
+    val pending = dev.pocketlab.ui.screens.labSnapshot().let { snap ->
+        labConfig().nodeHost(clusterId, n.name)?.let { snap.updates[it.id]?.count }?.takeIf { it > 0 }
+    }
     MachineCard(
         name = n.name,
-        status = if (n.online) uptime(n.uptime) else "Offline",
+        status = if (!n.online) "Offline" else uptime(n.uptime) + (pending?.let { " · $it update${if (it == 1) "" else "s"}" } ?: ""),
         statusColor = if (n.online) t.textDim else t.bad,
         icon = Icons.Outlined.Dns,
         right1 = if (here.isEmpty()) null else "$up running", right1Color = if (up > 0) t.ok else t.textDim,

@@ -130,6 +130,7 @@ fun NodeScreen(clusterId: String, nodeName: String) {
                 Icon(Icons.Outlined.Terminal, null); Text("  Node shell (${sshHost.username}@${sshHost.address})")
             }
             if (sshHost != null) TmuxMissingCard(sshHost)
+            if (sshHost != null) PackageUpdatesCard(sshHost)
             if (sshHost == null) OutlinedButton(onClick = { nav.navigate(Routes.editHost()) }, Modifier.fillMaxWidth()) {
                 Text("Add an SSH host for this node to get a shell")
             }
@@ -229,6 +230,7 @@ fun HostScreen(hostId: String) {
             Spacer(Modifier.height(12.dp))
             Button(onClick = { openTerminal(nav, t, host.name, host) }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Terminal, null); Text("  Open terminal") }
             TmuxMissingCard(host)
+            PackageUpdatesCard(host)
         }
         if (host.dockerEnabled) item {
             SectionTitle("Containers")
@@ -302,4 +304,40 @@ internal fun TmuxMissingCard(host: dev.pocketlab.data.SshHost) {
             }) { Text(if (busy) "Installing…" else "Install tmux") }
         }
     }
+}
+
+/**
+ * "14 updates available" for an SSH host (a Proxmox node's own, for the node page), with a button
+ * that runs the upgrade in a terminal, where apt shows what changes and asks first. Nothing shown
+ * when it's up to date or not an apt system.
+ */
+@Composable
+internal fun PackageUpdatesCard(host: dev.pocketlab.data.SshHost) {
+    val nav = LocalNav.current
+    val t = LocalTones.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val u = labSnapshot().updates[host.id] ?: return
+    val n = u.count ?: return
+    if (n <= 0) return
+    Spacer(Modifier.height(12.dp))
+    LabCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (n == 1) "1 update available" else "$n updates available", fontWeight = FontWeight.SemiBold)
+            Text("Packages apt would upgrade on ${host.name}, as of its last package list refresh · checked ${updatesAgo(u.checkedAt)}",
+                color = t.textDim, style = MaterialTheme.typography.bodySmall)
+            u.error?.let { Text("Last check failed: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { scope.launch { lab.refreshUpdates(host.id) } }) { Text("Check again") }
+                Button(onClick = {
+                    openTerminal(nav, t, "${host.name} upgrade", host,
+                        dev.pocketlab.ssh.PackageUpdatesProbe.upgradeCommand(root = host.username == "root"))
+                }) { Text("Upgrade in terminal") }
+            }
+        }
+    }
+}
+
+private fun updatesAgo(at: Long): String {
+    val min = ((System.currentTimeMillis() - at) / 60_000).coerceAtLeast(0)
+    return when { min < 1 -> "just now"; min < 60 -> "$min min ago"; else -> "${min / 60} h ago" }
 }

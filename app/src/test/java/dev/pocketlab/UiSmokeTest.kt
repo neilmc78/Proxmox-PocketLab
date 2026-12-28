@@ -475,6 +475,22 @@ class UiSmokeTest {
         compose.onNodeWithText("nfs · shared").assertExists()
     }
 
+    /** A node with pending package updates: the count on its card, and the upgrade button on its page. */
+    @Test fun pendingUpdates() {
+        lab.setSnapshotForTest(lab.snapshot.value.copy(updates = mapOf("h2" to dev.pocketlab.data.PendingUpdates(14, System.currentTimeMillis()))))
+        shoot("12c-node-updates", open = Routes.node("c1", "pve2"))
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("14 updates available"))
+        snap("12c-node-updates")
+        compose.onNodeWithText("Upgrade in terminal").assertExists()
+        compose.onNodeWithText("Check again").assertExists()
+    }
+
+    @Test fun pendingUpdatesOnNodeCard() {
+        lab.setSnapshotForTest(lab.snapshot.value.copy(updates = mapOf("h2" to dev.pocketlab.data.PendingUpdates(14, System.currentTimeMillis()))))
+        shoot("5b-hosts-updates", start = "hosts")
+        compose.onNodeWithText("14 updates", substring = true).assertExists()
+    }
+
     @Test fun lxcDisk() {
         shoot("3c-lxc-disk", open = Routes.guest("c1", "pve2", "lxc", 301))
         compose.onNodeWithText("3.2 / 7.5 GiB").assertExists()

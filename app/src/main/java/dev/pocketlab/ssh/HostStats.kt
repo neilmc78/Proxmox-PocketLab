@@ -39,3 +39,25 @@ object HostStatsProbe {
         return HostStats(cpu, if (total != null && avail != null) total - avail else null, total, uptime, load, tmux)
     }
 }
+
+/**
+ * How many packages an apt upgrade would change, from the host's last `apt update` (Proxmox nodes
+ * refresh their lists daily by themselves). A dry run that takes no lock, so it never gets in the
+ * way of a real upgrade. Null count: not an apt system.
+ */
+object PackageUpdatesProbe {
+    const val SCRIPT = "if command -v apt-get >/dev/null 2>&1; then echo apt; " +
+        "apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null | grep -c '^Inst '; else echo none; fi"
+
+    fun parse(stdout: String): Int? {
+        val lines = stdout.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.firstOrNull() != "apt") return null
+        return lines.getOrNull(1)?.toIntOrNull()
+    }
+
+    /** What "Upgrade in terminal" runs: refresh the lists, show what changes, ask before doing it. */
+    fun upgradeCommand(root: Boolean): String {
+        val s = if (root) "" else "sudo "
+        return "${s}apt update && ${s}apt full-upgrade; printf '\\nFinished. Press Enter to close.'; read _"
+    }
+}

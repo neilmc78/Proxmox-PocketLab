@@ -341,9 +341,9 @@ class ReviewFixesTest {
     @Test fun tmuxWrapping() {
         // Exact strings checked against a real sh and tmux: tmux present runs/attaches the session,
         // tmux missing falls back to a login shell or the command, quotes survive both.
-        assertEquals("sh -c 'if command -v tmux >/dev/null 2>&1; then exec tmux new-session -A -s '\\''pocketlab-tkep2-console'\\''; else printf '\\''%s\\r\\n'\\'' '\\''tmux is not installed here: this session ends if the connection drops (apt install tmux to keep it).'\\''; exec \"\${SHELL:-/bin/sh}\" -l; fi'",
+        assertEquals("sh -c 'if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s '\\''pocketlab-tkep2-console'\\'' 2>/dev/null; tmux show -sv terminal-overrides 2>/dev/null | grep -qF '\\''smcup@'\\'' || tmux set -sa terminal-overrides '\\'',xterm*:smcup@:rmcup@'\\''; exec tmux attach -t '\\''=pocketlab-tkep2-console'\\''; else printf '\\''%s\\r\\n'\\'' '\\''tmux is not installed here: this session ends if the connection drops (apt install tmux to keep it).'\\''; exec \"\${SHELL:-/bin/sh}\" -l; fi'",
             dev.pocketlab.ssh.Tmux.wrap("pocketlab-tkep2-console", null))
-        assertEquals("sh -c 'if command -v tmux >/dev/null 2>&1; then exec tmux new-session -A -s '\\''pocketlab-x'\\'' '\\''echo \"it'\\''\\'\\'''\\''s\" here'\\''; else printf '\\''%s\\r\\n'\\'' '\\''tmux is not installed here: this session ends if the connection drops (apt install tmux to keep it).'\\''; exec sh -c '\\''echo \"it'\\''\\'\\'''\\''s\" here'\\''; fi'",
+        assertEquals("sh -c 'if command -v tmux >/dev/null 2>&1; then tmux new-session -d -s '\\''pocketlab-x'\\'' '\\''echo \"it'\\''\\'\\'''\\''s\" here'\\'' 2>/dev/null; tmux show -sv terminal-overrides 2>/dev/null | grep -qF '\\''smcup@'\\'' || tmux set -sa terminal-overrides '\\'',xterm*:smcup@:rmcup@'\\''; exec tmux attach -t '\\''=pocketlab-x'\\''; else printf '\\''%s\\r\\n'\\'' '\\''tmux is not installed here: this session ends if the connection drops (apt install tmux to keep it).'\\''; exec sh -c '\\''echo \"it'\\''\\'\\'''\\''s\" here'\\''; fi'",
             dev.pocketlab.ssh.Tmux.wrap("pocketlab-x", "echo \"it's\" here"))
         assertEquals("pocketlab-tkep2-console", dev.pocketlab.ssh.Tmux.baseName("tkep2 console"))
         assertEquals("pocketlab-pihole-lxc-301", dev.pocketlab.ssh.Tmux.baseName("pihole: LXC 301"))
@@ -381,5 +381,15 @@ class ReviewFixesTest {
         val r = dev.pocketlab.data.Updates.parse(evil, listOf("arm64-v8a"))
         assertEquals(dev.pocketlab.data.Updates.LATEST_URL, r.url)
         assertNull(r.apkUrl)
+    }
+
+    @Test fun pendingPackageUpdates() {
+        val p = dev.pocketlab.ssh.PackageUpdatesProbe
+        assertEquals(85, p.parse("apt\n85\n"))            // checked on a real apt system: 85 pending
+        assertEquals(0, p.parse("apt\n0\n"))
+        assertNull(p.parse("none\n"))                      // not apt: nothing to show
+        assertNull(p.parse(""))
+        assertEquals("apt update && apt full-upgrade; printf '\\nFinished. Press Enter to close.'; read _", p.upgradeCommand(root = true))
+        assertTrue(p.upgradeCommand(root = false).startsWith("sudo apt update && sudo apt full-upgrade"))
     }
 }

@@ -52,7 +52,12 @@ data class LabSnapshot(
     val refreshing: Boolean = false,
     /** Cluster id → backups; refreshed every few minutes, not on every poll. */
     val backups: Map<String, BackupState> = emptyMap(),
+    /** SSH host id → pending package updates; checked every half hour, not on every poll. */
+    val updates: Map<String, PendingUpdates> = emptyMap(),
 )
+
+/** [count]: packages an upgrade would change (null: not an apt system). */
+data class PendingUpdates(val count: Int?, val checkedAt: Long, val error: String? = null)
 
 /** Polls every configured cluster and host. One instance for the app. */
 class Lab(val store: SecureStore) {
@@ -110,6 +115,7 @@ class Lab(val store: SecureStore) {
                         updatedAt = System.currentTimeMillis(),
                         refreshing = false,
                         backups = cur.backups.filterKeys { id -> now.clusters.any { it.id == id } },
+                        updates = cur.updates.filterKeys { id -> now.hosts.any { it.id == id } },
                     )
                 }
             }
@@ -117,6 +123,10 @@ class Lab(val store: SecureStore) {
             val now = System.currentTimeMillis()
             cfg.clusters.forEach { cl ->
                 if (now - (_snap.value.backups[cl.id]?.loadedAt ?: 0) > BACKUP_REFRESH_MS) scope.launch { refreshBackups(cl.id) }
+            }
+            // Pending package updates: hosts that answered this round, every half hour.
+            cfg.hosts.filter { h -> h.pctVmid == null && _snap.value.hosts[h.id]?.stats != null }.forEach { h ->
+                if (now - (_snap.value.updates[h.id]?.checkedAt ?: 0) > UPDATES_REFRESH_MS) scope.launch { refreshUpdates(h.id) }
             }
         } finally {
             _snap.update { it.copy(refreshing = false) }
@@ -176,6 +186,22 @@ class Lab(val store: SecureStore) {
     }
 
     /** Re-reads one cluster's backups (skipped while a read is already running). */
+    private val updatesLoading = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    /** Counts [hostId]'s pending package updates now. */
+    suspend fun refreshUpdates(hostId: String) {
+        val h = config.hosts.firstOrNull { it.id == hostId } ?: return
+        if (!updatesLoading.add(hostId)) return
+        try {
+            val r = runCatching { SshPool.exec(h, config.keys, dev.pocketlab.ssh.PackageUpdatesProbe.SCRIPT, timeoutSec = 90) }
+            val now = System.currentTimeMillis()
+            val st = r.fold(
+                { PendingUpdates(dev.pocketlab.ssh.PackageUpdatesProbe.parse(it.stdout), now) },
+                { PendingUpdates(_snap.value.updates[hostId]?.count, now, it.message ?: it.javaClass.simpleName) })
+            _snap.update { it.copy(updates = it.updates + (hostId to st)) }
+        } finally { updatesLoading.remove(hostId) }
+    }
+
     suspend fun refreshBackups(clusterId: String) {
         val cl = config.clusters.firstOrNull { it.id == clusterId } ?: return
         val nodes = _snap.value.clusters[clusterId]?.nodes?.filter { it.online }?.map { it.name }.orEmpty()
@@ -276,7 +302,10 @@ class Lab(val store: SecureStore) {
         _snap.update { s -> s.copy(hosts = s.hosts[hostId]?.let { s.hosts + (hostId to it.copy(containers = emptyList(), dockerError = null, dockerMissing = false)) } ?: s.hosts) }
     }
 
-    companion object { const val BACKUP_REFRESH_MS = 5 * 60_000L }
+    companion object {
+        const val BACKUP_REFRESH_MS = 5 * 60_000L
+        const val UPDATES_REFRESH_MS = 30 * 60_000L
+    }
 
     /** For UI tests only. */
     internal fun setSnapshotForTest(s: LabSnapshot) { _snap.value = s }
