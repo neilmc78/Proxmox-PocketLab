@@ -225,7 +225,7 @@ fun SettingsScreen() {
                     Spacer(Modifier.width(12.dp))
                     Text(
                         "Tokens, passwords and keys are stored in one file encrypted with AES-256-GCM under a hardware-backed Android Keystore key, excluded from backups. " +
-                            "The app only talks to the servers you add: no analytics, no cloud. Proxmox certificates and SSH host keys are pinned on first use and any change is refused unless you approve it.",
+                            "The app only talks to the servers you add (and GitHub, to check for updates, if allowed below): no analytics, no cloud. Proxmox certificates and SSH host keys are pinned on first use and any change is refused unless you approve it.",
                         color = t.textDim, style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -249,6 +249,8 @@ fun SettingsScreen() {
             }
             SectionTitle("Settings backup")
             LabCard { SettingsBackupRows() }
+            SectionTitle("Updates")
+            UpdatesCard()
             SectionTitle("About")
             Text("Pocketlab $version · open source, built for you.", color = t.textDim)
             Text("Terminal: ConnectBot termlib (Apache 2.0) · SSH: sshj (Apache 2.0) · Font: Outfit (SIL OFL 1.1)", color = t.textDim, style = MaterialTheme.typography.bodySmall)
@@ -448,5 +450,52 @@ fun KeysScreen() {
             dismissButton = { TextButton(enabled = inUse.isEmpty(), onClick = {
                 lab.store.update { c -> c.copy(keys = c.keys.filterNot { it.id == k.id }) }; view = null
             }) { Text("Delete") } })
+    }
+}
+
+/** Settings → Updates: what's installed, what's newest on GitHub, and links to get it. */
+@Composable
+fun UpdatesCard() {
+    val t = LocalTones.current
+    val ctx = LocalContext.current
+    val cfg = labConfig()
+    val scope = rememberCoroutineScope()
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val state by dev.pocketlab.data.Updates.state.collectAsState()
+    val current = remember { dev.pocketlab.ui.appVersion(ctx) }
+    fun check() = scope.launch { dev.pocketlab.data.Updates.check(current, android.os.Build.SUPPORTED_ABIS.toList(), force = true) }
+    LabCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val (line, color) = when (val s = state) {
+                is dev.pocketlab.data.Updates.State.Available -> "Pocketlab ${s.latest.version} is available (you have $current)" to MaterialTheme.colorScheme.primary
+                is dev.pocketlab.data.Updates.State.UpToDate -> "Up to date: $current (latest release ${s.latest.version})" to t.textDim
+                is dev.pocketlab.data.Updates.State.Checking -> "Checking GitHub…" to t.textDim
+                is dev.pocketlab.data.Updates.State.Failed -> "Couldn't check: ${s.reason}" to MaterialTheme.colorScheme.error
+                else -> "Installed: $current" to t.textDim
+            }
+            Text(line, color = color)
+            val avail = state as? dev.pocketlab.data.Updates.State.Available
+            avail?.latest?.apkUrl?.let { apk ->
+                Button(onClick = { uri.openUri(apk) }, Modifier.fillMaxWidth()) { Text("Download ${avail.latest.apkName ?: "APK"}") }
+                Text("Opens in your browser; tap the download to install over this version. Your settings are kept.",
+                    color = t.textDim, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { uri.openUri((state as? dev.pocketlab.data.Updates.State.Available)?.latest?.url ?: dev.pocketlab.data.Updates.LATEST_URL) }) {
+                    Text("Latest release")
+                }
+                OutlinedButton(enabled = state !is dev.pocketlab.data.Updates.State.Checking, onClick = { check() }) { Text("Check now") }
+            }
+        }
+        Divider()
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Check automatically")
+                Text("Once a day, asks GitHub for the newest release. Nothing about you or your servers is sent.",
+                    color = t.textDim, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.width(12.dp))
+            androidx.compose.material3.Switch(cfg.checkUpdates, onCheckedChange = { on -> lab.store.update { it.copy(checkUpdates = on) } })
+        }
     }
 }
