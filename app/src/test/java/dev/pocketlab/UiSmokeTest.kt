@@ -327,6 +327,24 @@ class UiSmokeTest {
         compose.onNodeWithText("Choose where to save").assertIsEnabled()
     }
 
+    /** A newer release shows on Overview and in Settings → Updates, with its links. */
+    @Test fun updateAvailable() {
+        dev.pocketlab.data.Updates.setForTest(dev.pocketlab.data.Updates.State.Available(dev.pocketlab.data.Updates.Release(
+            "9.9.9", "https://github.com/neilmc78/Proxmox-PocketLab/releases/tag/v9.9.9",
+            "https://github.com/neilmc78/Proxmox-PocketLab/releases/download/v9.9.9/pocketlab-9.9.9-arm64-v8a.apk", "pocketlab-9.9.9-arm64-v8a.apk")))
+        try {
+            shoot("7f-settings-update", start = "settings")
+            compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Check now"))
+            snap("7f-settings-update")
+            compose.onNodeWithText("Pocketlab 9.9.9 is available", substring = true).assertExists()
+            compose.onNodeWithText("Download pocketlab-9.9.9-arm64-v8a.apk").assertExists()
+            compose.onNodeWithText("Latest release").assertExists()
+            assertTrue(lab.config.checkUpdates)
+        } finally {
+            dev.pocketlab.data.Updates.setForTest(dev.pocketlab.data.Updates.State.Unknown)
+        }
+    }
+
     /** Settings → Terminal: tmux on by default, background timeout 5 min, changeable. */
     @Test fun terminalSettings() {
         shoot("7e-settings-terminal", start = "settings")

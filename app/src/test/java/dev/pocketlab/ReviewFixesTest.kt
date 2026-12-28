@@ -349,4 +349,24 @@ class ReviewFixesTest {
         assertEquals("pocketlab-pihole-lxc-301", dev.pocketlab.ssh.Tmux.baseName("pihole: LXC 301"))
         assertEquals("pocketlab-shell", dev.pocketlab.ssh.Tmux.baseName("…"))
     }
+
+    @Test fun updateCheck() {
+        // Trimmed from the real GitHub API answer for this repo's latest release.
+        val json = "{\"tag_name\": \"v1.0.12\", \"html_url\": \"https://github.com/neilmc78/Proxmox-PocketLab/releases/tag/v1.0.12\", \"assets\": [{\"name\": \"pocketlab-1.0.12-arm64-v8a.apk\", \"browser_download_url\": \"https://github.com/neilmc78/Proxmox-PocketLab/releases/download/v1.0.12/pocketlab-1.0.12-arm64-v8a.apk\"}, {\"name\": \"pocketlab-1.0.12-armeabi-v7a.apk\", \"browser_download_url\": \"https://github.com/neilmc78/Proxmox-PocketLab/releases/download/v1.0.12/pocketlab-1.0.12-armeabi-v7a.apk\"}, {\"name\": \"pocketlab-1.0.12-x86_64.apk\", \"browser_download_url\": \"https://github.com/neilmc78/Proxmox-PocketLab/releases/download/v1.0.12/pocketlab-1.0.12-x86_64.apk\"}, {\"name\": \"SHA256SUMS.txt\", \"browser_download_url\": \"https://github.com/neilmc78/Proxmox-PocketLab/releases/download/v1.0.12/SHA256SUMS.txt\"}]}"
+        val r = dev.pocketlab.data.Updates.parse(json, listOf("arm64-v8a", "armeabi-v7a"))
+        assertEquals("1.0.12", r.version)
+        assertEquals("https://github.com/neilmc78/Proxmox-PocketLab/releases/tag/v1.0.12", r.url)
+        assertTrue(r.apkName!!.endsWith("-arm64-v8a.apk"))                          // the phone's own ABI, not the first asset
+        assertTrue(r.apkUrl!!.startsWith("https://github.com/neilmc78/Proxmox-PocketLab/releases/download/"))
+        assertTrue(dev.pocketlab.data.Updates.parse(json, listOf("x86_64")).apkName!!.contains("x86_64"))
+
+        val newer = dev.pocketlab.data.Updates::isNewer
+        assertTrue(newer("1.0.13", "1.0.12"))
+        assertTrue(newer("v1.1.0", "1.0.99"))
+        assertTrue(newer("1.0.10", "1.0.9"))                                      // numeric, not text order
+        assertFalse(newer("1.0.12", "1.0.12"))
+        assertFalse(newer("1.0.12", "1.0.13"))
+        assertFalse(newer("1.0.12", "1.0.12-dev.4"))                              // a dev build counts as its base
+        assertTrue(newer("1.0.13", "1.0.12-dev.4"))
+    }
 }

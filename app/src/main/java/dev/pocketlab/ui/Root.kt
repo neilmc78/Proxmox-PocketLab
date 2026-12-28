@@ -131,6 +131,14 @@ fun PocketlabRoot(startRoute: String = "overview", poll: Boolean = true, openRou
         }
     }
 
+    // Once a day at most, and only if allowed in Settings.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    if (poll) LaunchedEffect(Unit) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (lab.config.checkUpdates) dev.pocketlab.data.Updates.check(appVersion(ctx), android.os.Build.SUPPORTED_ABIS.toList())
+        }
+    }
+
     LaunchedEffect(Unit) { (openRoute ?: startRoute.takeIf { it != "overview" })?.let { nav.navigate(it) } }
 
     val entry by nav.currentBackStackEntryAsState()
@@ -245,3 +253,7 @@ private fun BottomBar(nav: NavHostController, current: String) {
         }
     }
 }
+
+/** This build's version name ("1.0.12", or "1.0.12-dev.4" for Pocketlab Dev). */
+fun appVersion(ctx: android.content.Context): String =
+    runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "0"

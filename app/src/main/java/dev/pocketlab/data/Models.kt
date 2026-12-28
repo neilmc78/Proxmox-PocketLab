@@ -133,6 +133,8 @@ data class AppConfig(
     val useTmux: Boolean = true,
     /** Minutes in the background before open terminals disconnect; 0 = keep them until closed. */
     val terminalTimeoutMin: Int = 5,
+    /** Look for a newer release on GitHub once a day. */
+    val checkUpdates: Boolean = true,
     /** Terminal quick commands, in the order shown. */
     val snippets: List<Snippet> = Snippet.starters(),
 ) {

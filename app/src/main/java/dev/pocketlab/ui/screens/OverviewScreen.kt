@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +77,8 @@ fun OverviewScreen() {
     val totalHosts = allNodes.size + cfg.hosts.size
     val running = guests.count { it.running } + containers.count { it.running }
 
+    val updates by dev.pocketlab.data.Updates.state.collectAsState()
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val attention = buildList {
         cfg.clusters.forEach { cl ->
             val st = snap.clusters[cl.id]
@@ -160,6 +163,12 @@ fun OverviewScreen() {
             DashHeader("Needs attention", link = "How to set up") { nav.navigate("guide") }
             // Proxmox nodes with no SSH host yet: the next setup step, until it's done.
             val noSsh = cfg.clusters.flatMap { cl -> snap.clusters[cl.id]?.nodes.orEmpty().filter { cfg.nodeHost(cl.id, it.name) == null } }
+            val update = (updates as? dev.pocketlab.data.Updates.State.Available)?.latest
+            if (update != null) LabCard {
+                DotRow("Pocketlab ${update.version} is available", MaterialTheme.colorScheme.primary,
+                    detail = "Tap for the release and download", onClick = { uri.openUri(update.url) })
+            }
+            if (update != null) androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
             if (noSsh.isEmpty() && attention.isEmpty()) {
                 LabCard { DotRow("All good", t.ok, detail = "Nothing needs attention right now") }
             } else LabCard {
