@@ -326,4 +326,16 @@ class ReviewFixesTest {
         store.update { it.copy(clusters = listOf(a), hosts = listOf(unlinked)) }
         assertEquals("hx", hostForNode("A", "pve")?.id)
     }
+
+    @Test fun tmuxWrapping() {
+        // Exact strings checked against a real sh and tmux: tmux present runs/attaches the session,
+        // tmux missing falls back to a login shell or the command, quotes survive both.
+        assertEquals("sh -c 'if command -v tmux >/dev/null 2>&1; then exec tmux new-session -A -s '\\''pocketlab-tkep2-console'\\''; else printf '\\''%s\\r\\n'\\'' '\\''tmux is not installed here: this session ends if the connection drops (apt install tmux to keep it).'\\''; exec \"\${SHELL:-/bin/sh}\" -l; fi'",
+            dev.pocketlab.ssh.Tmux.wrap("pocketlab-tkep2-console", null))
+        assertEquals("sh -c 'if command -v tmux >/dev/null 2>&1; then exec tmux new-session -A -s '\\''pocketlab-x'\\'' '\\''echo \"it'\\''\\'\\'''\\''s\" here'\\''; else printf '\\''%s\\r\\n'\\'' '\\''tmux is not installed here: this session ends if the connection drops (apt install tmux to keep it).'\\''; exec sh -c '\\''echo \"it'\\''\\'\\'''\\''s\" here'\\''; fi'",
+            dev.pocketlab.ssh.Tmux.wrap("pocketlab-x", "echo \"it's\" here"))
+        assertEquals("pocketlab-tkep2-console", dev.pocketlab.ssh.Tmux.baseName("tkep2 console"))
+        assertEquals("pocketlab-pihole-lxc-301", dev.pocketlab.ssh.Tmux.baseName("pihole: LXC 301"))
+        assertEquals("pocketlab-shell", dev.pocketlab.ssh.Tmux.baseName("…"))
+    }
 }

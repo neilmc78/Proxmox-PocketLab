@@ -129,6 +129,8 @@ data class AppConfig(
     val tailscale: dev.pocketlab.net.TailscaleMode = dev.pocketlab.net.TailscaleMode.AUTO,
     /** Settings → Security → Fingerprint lock. */
     val appLock: Boolean = false,
+    /** Run terminals inside tmux (when the server has it), so a dropped connection reattaches to the same session. */
+    val useTmux: Boolean = true,
     /** Terminal quick commands, in the order shown. */
     val snippets: List<Snippet> = Snippet.starters(),
 ) {
