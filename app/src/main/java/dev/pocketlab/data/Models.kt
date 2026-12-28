@@ -131,6 +131,8 @@ data class AppConfig(
     val appLock: Boolean = false,
     /** Run terminals inside tmux (when the server has it), so a dropped connection reattaches to the same session. */
     val useTmux: Boolean = true,
+    /** Minutes in the background before open terminals disconnect; 0 = keep them until closed. */
+    val terminalTimeoutMin: Int = 5,
     /** Terminal quick commands, in the order shown. */
     val snippets: List<Snippet> = Snippet.starters(),
 ) {

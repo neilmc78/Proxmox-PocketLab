@@ -139,14 +139,14 @@ class TerminalSession(
         }
     }
 
-    fun close() {
+    fun close(reason: String = "Disconnected") {
         generation.incrementAndGet()
         job?.cancel()
         val c = conn?.client
         conn = null
         // Closing the client unblocks the reader; do it off the main thread.
         if (c != null) Thread { runCatching { c.close() } }.apply { isDaemon = true }.start()
-        _state.update { if (it is TermState.Closed) it else TermState.Closed("Disconnected") }
+        _state.update { if (it is TermState.Closed) it else TermState.Closed(reason) }
     }
 
     /** Final teardown: connection, writer thread, and the emulator's native state. */
@@ -204,12 +204,49 @@ object TerminalSessions {
     fun get(id: String) = _sessions.value.firstOrNull { it.id == id }
 
     fun close(id: String) {
+        timedOut -= id
         _sessions.value.firstOrNull { it.id == id }?.dispose()
         _sessions.update { list -> list.filterNot { it.id == id } }
         KeepAlive.sync(_sessions.value.size)
     }
 
     fun closeAll() = _sessions.value.map { it.id }.forEach(::close)
+
+    @Volatile private var timeoutJob: Job? = null
+    /** Sessions the background timeout disconnected: they reconnect when the app comes back. */
+    private val timedOut = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * The app went to the background: after [minutes] (0 = never), disconnect every open terminal
+     * and stop the keep-alive service. With tmux the shells keep running on the server.
+     */
+    fun wentToBackground(minutes: Int) {
+        timeoutJob?.cancel()
+        if (minutes <= 0 || _sessions.value.isEmpty()) return
+        timeoutJob = scope.launch {
+            kotlinx.coroutines.delay(minutes * 60_000L)
+            disconnectForTimeout(minutes)
+        }
+    }
+
+    internal fun disconnectForTimeout(minutes: Int) {
+        _sessions.value.forEach { s ->
+            if (s.state.value !is TermState.Closed) {
+                timedOut += s.id
+                s.close("Disconnected after $minutes min in the background")
+            }
+        }
+        KeepAlive.sync(0)
+    }
+
+    /** Back in the app: cancel the timer, and reconnect what it disconnected. */
+    fun cameToForeground() {
+        timeoutJob?.cancel()
+        timeoutJob = null
+        val again = synchronized(timedOut) { timedOut.toList().also { timedOut.clear() } }
+        again.forEach { id -> get(id)?.let(::reconnect) }
+        if (again.isNotEmpty()) KeepAlive.sync(_sessions.value.size)
+    }
 
     /** Starts or updates the keep-alive notification; set by the app (none in unit tests). */
     object KeepAlive { @Volatile var sync: (Int) -> Unit = {} }

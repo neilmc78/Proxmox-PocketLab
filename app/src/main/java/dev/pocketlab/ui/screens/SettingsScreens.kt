@@ -201,6 +201,20 @@ fun SettingsScreen() {
                     Spacer(Modifier.width(12.dp))
                     androidx.compose.material3.Switch(cfg.useTmux, onCheckedChange = { on -> lab.store.update { it.copy(useTmux = on) } })
                 }
+                Divider()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text("Disconnect in the background after")
+                    Text("Open terminals stay connected for this long after you leave the app, then disconnect. " +
+                        "Coming back reconnects them (with tmux, right where you were).",
+                        color = t.textDim, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(2 to "2 min", 5 to "5 min", 15 to "15 min", 0 to "Never").forEach { (m, label) ->
+                            androidx.compose.material3.FilterChip(cfg.terminalTimeoutMin == m,
+                                onClick = { lab.store.update { it.copy(terminalTimeoutMin = m) } }, label = { Text(label) })
+                        }
+                    }
+                }
             }
             SectionTitle("Security")
             LabCard {

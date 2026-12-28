@@ -33,12 +33,16 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     override fun onStart() {
         super.onStart()
         dev.pocketlab.security.AppLock.cameToForeground(PocketlabApp.lab.store.config.value.appLock)
+        dev.pocketlab.ssh.TerminalSessions.cameToForeground()
     }
 
     override fun onStop() {
         super.onStop()
         // A rotation or the fingerprint prompt itself isn't "leaving the app".
-        if (!isChangingConfigurations) dev.pocketlab.security.AppLock.wentToBackground()
+        if (!isChangingConfigurations) {
+            dev.pocketlab.security.AppLock.wentToBackground()
+            dev.pocketlab.ssh.TerminalSessions.wentToBackground(PocketlabApp.lab.store.config.value.terminalTimeoutMin)
+        }
     }
 }
 
