@@ -258,11 +258,11 @@ fun SettingsScreen() {
     }
     if (confirmClose) AlertDialog(onDismissRequest = { confirmClose = false },
         title = { Text("Close all connections?") },
-        text = { Text((if (sessions.isEmpty()) "" else "This ends ${sessions.size} open terminal session(s); anything running in them in the foreground stops. ") +
+        text = { Text((if (sessions.isEmpty()) "" else "This ends ${sessions.size} open terminal session(s), including their tmux sessions on the servers; anything running in them stops. ") +
             "Background connections reopen on the next refresh.") },
         confirmButton = { TextButton(onClick = {
             confirmClose = false
-            sessions.forEach { dev.pocketlab.ssh.TerminalSessions.close(it.id) }
+            sessions.forEach { dev.pocketlab.ssh.TerminalSessions.close(it.id, endShell = true) }
             lab.forgetConnections()
             scope.launch { snackbar.showSnackbar("All connections closed") }
         }) { Text("Close all", color = MaterialTheme.colorScheme.error) } },

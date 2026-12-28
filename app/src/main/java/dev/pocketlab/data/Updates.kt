@@ -73,12 +73,13 @@ object Updates {
     internal fun parse(json: String, abis: List<String>): Release {
         val o = Json.parseToJsonElement(json).jsonObject
         val tag = o["tag_name"]!!.jsonPrimitive.content
-        val url = o["html_url"]?.jsonPrimitive?.content ?: LATEST_URL
+        // Only ever link to this repository's own pages, whatever the answer says.
+        val url = o["html_url"]?.jsonPrimitive?.content?.takeIf { it.startsWith("https://github.com/$REPO/") } ?: LATEST_URL
         val apks = o["assets"]?.jsonArray.orEmpty().map { it.jsonObject }
             .mapNotNull { a ->
                 val name = a["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
                 val dl = a["browser_download_url"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                if (name.endsWith(".apk") && dl.startsWith("https://github.com/")) name to dl else null
+                if (name.endsWith(".apk") && dl.startsWith("https://github.com/$REPO/releases/download/")) name to dl else null
             }
         val apk = abis.firstNotNullOfOrNull { abi -> apks.firstOrNull { it.first.contains(abi) } } ?: apks.singleOrNull()
         return Release(tag.removePrefix("v"), url, apk?.second, apk?.first)

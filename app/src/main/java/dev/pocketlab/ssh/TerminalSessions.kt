@@ -46,6 +46,8 @@ class TerminalSession(
     val tmuxName: String? = null,
 ) {
     val id: String = UUID.randomUUID().toString()
+    /** The keys this session logs in with, to end its tmux session after it's closed. */
+    internal val keysForCleanup: List<SshKey> get() = keys
     private val _state = MutableStateFlow<TermState>(TermState.Connecting)
     val state: StateFlow<TermState> = _state.asStateFlow()
 
@@ -189,6 +191,9 @@ object Tmux {
         return "sh -c " + q(script)
     }
 
+    /** Ends one tmux session by its exact name (=: no prefix matching onto another session). */
+    fun killCommand(name: String) = "tmux kill-session -t ${q("=$name")} 2>/dev/null; true"
+
     /** "pocketlab-tkep2-console": letters, digits and dashes only (tmux treats . and : specially). */
     fun baseName(title: String) =
         "pocketlab-" + title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "shell" }
@@ -219,9 +224,26 @@ object TerminalSessions {
 
     fun get(id: String) = _sessions.value.firstOrNull { it.id == id }
 
-    fun close(id: String) {
+    /**
+     * Closes a terminal. [endShell] (the user closing it on purpose) also ends its tmux session on the
+     * server: otherwise every closed terminal would leave a detached shell running there for good.
+     * Timeouts, imports and "Disconnect all" leave it, so the session can be picked up again.
+     */
+    fun close(id: String, endShell: Boolean = false) {
         timedOut -= id
-        _sessions.value.firstOrNull { it.id == id }?.dispose()
+        val s = _sessions.value.firstOrNull { it.id == id }
+        if (endShell && s?.tmuxName != null) {
+            val host = s.host; val keys = s.keysForCleanup; val name = s.tmuxName
+            // Its own connection: "Close all connections" drops the pooled ones right after this.
+            scope.launch {
+                runCatching {
+                    SshPool.open(host, keys).use { c ->
+                        c.startSession().use { ss -> ss.exec(Tmux.killCommand(name)).join(15, java.util.concurrent.TimeUnit.SECONDS) }
+                    }
+                }
+            }
+        }
+        s?.dispose()
         _sessions.update { list -> list.filterNot { it.id == id } }
         KeepAlive.sync(_sessions.value.size)
     }
