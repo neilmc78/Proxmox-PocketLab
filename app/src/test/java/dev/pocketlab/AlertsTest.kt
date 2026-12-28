@@ -37,4 +37,31 @@ class AlertsTest {
         assertEquals(listOf("offline:c1/pve3"), again.map { it.key })
         assertFalse(seen.any { it.contains("pve") })                                        // stored hashed, no names
     }
+
+    @Test fun widgetSummary() {
+        val w = dev.pocketlab.widget.StatusWidget
+        val cl = ProxmoxCluster(id = "c1", name = "home", baseUrl = "https://a", tokenId = "x@pve!t", tokenSecret = "s")
+        val cfg = AppConfig(clusters = listOf(cl))
+        val up = dev.pocketlab.proxmox.PveNode("c1", "pve1", true, 0.1, 8, 4_000_000_000, 16_000_000_000, 100)
+        val down = dev.pocketlab.proxmox.PveNode("c1", "pve3", false, 0.0, 8, 0, 16_000_000_000, 0)
+        fun snap(vararg n: dev.pocketlab.proxmox.PveNode) = dev.pocketlab.data.LabSnapshot(
+            clusters = mapOf("c1" to dev.pocketlab.data.ClusterState(nodes = n.toList(), loaded = true)), updatedAt = 1_000)
+
+        assertEquals("Open Pocketlab to add your lab", w.summarize(AppConfig(), dev.pocketlab.data.LabSnapshot(), 0).counts)
+
+        val good = w.summarize(cfg, snap(up), 0)
+        assertEquals("All good", good.headline)
+        assertEquals("1 of 1 hosts up · 0 running", good.counts)
+        assertEquals(dev.pocketlab.ui.components.Health.OK, good.health)
+
+        val bad = w.summarize(cfg, snap(up, down), 0)
+        assertEquals("1 problem", bad.headline)
+        assertEquals("pve3: Node offline", bad.detail)
+        assertEquals(dev.pocketlab.ui.components.Health.BAD, bad.health)
+
+        // App lock on: the home screen doesn't name anything.
+        val locked = w.summarize(cfg.copy(appLock = true), snap(up, down), 0)
+        assertEquals("1 problem", locked.headline)
+        assertFalse(locked.detail.contains("pve3"))
+    }
 }

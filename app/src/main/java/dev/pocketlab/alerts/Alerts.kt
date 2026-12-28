@@ -38,9 +38,10 @@ object Alerts {
     private const val PREFS = "alerts"
     private const val SEEN = "seen"
 
+    /** Runs the 15-minute check while alerts are on or a home screen widget is placed. */
     fun sync(ctx: Context, enabled: Boolean) = runCatching {
         val wm = WorkManager.getInstance(ctx)
-        if (!enabled) { wm.cancelUniqueWork(WORK); return@runCatching }
+        if (!enabled && !dev.pocketlab.widget.StatusWidget.installed(ctx)) { wm.cancelUniqueWork(WORK); return@runCatching }
         val req = PeriodicWorkRequestBuilder<AlertWorker>(15, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
@@ -59,8 +60,18 @@ object Alerts {
     private fun hash(s: String) =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
 
-    /** Checks now; notifies new problems unless [quiet] (the app is open and showing them). */
-    suspend fun check(ctx: Context, quiet: Boolean) {
+    /** A check as soon as there's a network: the widget's ↻, or a widget just placed. */
+    fun checkNow(ctx: Context) = runCatching {
+        WorkManager.getInstance(ctx).enqueueUniqueWork("check-now", androidx.work.ExistingWorkPolicy.REPLACE,
+            androidx.work.OneTimeWorkRequestBuilder<AlertWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
+    }
+
+    /**
+     * Checks now and updates the widget. Notifies new problems if [notify] and not [quiet] (the app
+     * is open and showing them, and refreshing on its own).
+     */
+    suspend fun check(ctx: Context, quiet: Boolean, notify: Boolean = true) {
         val lab = PocketlabApp.lab
         val cfg = lab.config
         if (!quiet) {
@@ -76,7 +87,8 @@ object Alerts {
         prefs.edit().putStringSet(SEEN, keep).apply()
         // In the background, connections opened for this check aren't kept around.
         if (!AppVisibility.foreground) lab.forgetConnections()
-        if (!quiet && fresh.isNotEmpty()) notify(ctx, fresh)
+        if (notify && !quiet && fresh.isNotEmpty()) notify(ctx, fresh)
+        dev.pocketlab.widget.StatusWidget.update(ctx, lab.config, lab.snapshot.value)
     }
 
     private fun notify(ctx: Context, items: List<Attention>) {
@@ -115,8 +127,9 @@ object Alerts {
 
 class AlertWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
-        if (!PocketlabApp.lab.config.backgroundAlerts) return Result.success()
-        runCatching { Alerts.check(applicationContext, quiet = AppVisibility.foreground) }
+        val alerts = PocketlabApp.lab.config.backgroundAlerts
+        if (!alerts && !dev.pocketlab.widget.StatusWidget.installed(applicationContext)) return Result.success()
+        runCatching { Alerts.check(applicationContext, quiet = AppVisibility.foreground, notify = alerts) }
         return Result.success()
     }
 }
