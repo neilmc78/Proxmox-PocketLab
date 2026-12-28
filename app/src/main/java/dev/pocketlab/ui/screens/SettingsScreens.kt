@@ -189,6 +189,33 @@ fun SettingsScreen() {
                         color = t.textDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
                 }
             }
+            SectionTitle("Terminal")
+            LabCard {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Keep sessions with tmux")
+                        Text("Shells run inside tmux on the server, so after a dropped connection Reconnect picks up where you were, " +
+                            "with anything you left running still going. Needs tmux on the server (apt install tmux); without it you get a plain shell.",
+                            color = t.textDim, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    androidx.compose.material3.Switch(cfg.useTmux, onCheckedChange = { on -> lab.store.update { it.copy(useTmux = on) } })
+                }
+                Divider()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text("Disconnect in the background after")
+                    Text("Open terminals stay connected for this long after you leave the app, then disconnect. " +
+                        "Coming back reconnects them (with tmux, right where you were).",
+                        color = t.textDim, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(2 to "2 min", 5 to "5 min", 15 to "15 min", 0 to "Never").forEach { (m, label) ->
+                            androidx.compose.material3.FilterChip(cfg.terminalTimeoutMin == m,
+                                onClick = { lab.store.update { it.copy(terminalTimeoutMin = m) } }, label = { Text(label) })
+                        }
+                    }
+                }
+            }
             SectionTitle("Security")
             LabCard {
                 Row(Modifier.padding(16.dp)) {

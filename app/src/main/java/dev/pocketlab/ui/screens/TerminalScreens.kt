@@ -38,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -114,6 +115,9 @@ private class StickyModifiers : ModifierManager {
     fun mask() = (if (alt > 0) 2 else 0) or (if (ctrl > 0) 4 else 0)
 }
 
+/** Asked for the notification permission already in this run of the app. */
+private var notifyAsked = false
+
 @Composable
 fun TermScreen(sessionId: String) {
     val nav = LocalNav.current
@@ -133,6 +137,19 @@ fun TermScreen(sessionId: String) {
     var trustOpen by remember { mutableStateOf(true) }
     var snippets by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
+    // The "terminal connected" notification needs permission on Android 13+; ask once, when it's
+    // first relevant. Without it the terminal is still kept alive, just without the notification.
+    if (android.os.Build.VERSION.SDK_INT >= 33 && dev.pocketlab.ui.LocalLivePolling.current) {
+        val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+            if (ok) TerminalSessions.KeepAlive.sync(TerminalSessions.sessions.value.size)
+        }
+        LaunchedEffect(Unit) {
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted && !notifyAsked) { notifyAsked = true; askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(t.bg).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
         TopBar(session.title, onBack = { nav.popBackStack() }) {

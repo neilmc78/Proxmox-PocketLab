@@ -28,7 +28,7 @@ fun openTerminal(nav: NavHostController, tones: Tones, title: String, host: SshH
         PasswordPrompt.ask(host) { pw -> openTerminal(nav, tones, title, host.copy(password = pw), command) }
         return
     }
-    val s = TerminalSessions.open(title, host, lab.config.keys, command, tones.text, tones.bg)
+    val s = TerminalSessions.open(title, host, lab.config.keys, command, tones.text, tones.bg, tmux = lab.config.useTmux)
     nav.navigate(Routes.term(s.id))
 }
 

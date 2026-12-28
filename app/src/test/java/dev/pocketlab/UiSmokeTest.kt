@@ -327,6 +327,19 @@ class UiSmokeTest {
         compose.onNodeWithText("Choose where to save").assertIsEnabled()
     }
 
+    /** Settings → Terminal: tmux on by default, background timeout 5 min, changeable. */
+    @Test fun terminalSettings() {
+        shoot("7e-settings-terminal", start = "settings")
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Never"))
+        snap("7e-settings-terminal")
+        compose.onNodeWithText("Keep sessions with tmux").assertExists()
+        assertTrue(lab.config.useTmux)
+        assertEquals(5, lab.config.terminalTimeoutMin)
+        compose.onNodeWithText("2 min").performClick()
+        compose.waitForIdle()
+        assertEquals(2, lab.config.terminalTimeoutMin)
+    }
+
     /** With the lock on and locked, the app is covered: nothing behind it shows. */
     @Test fun lockScreenCoversTheApp() {
         lab.store.update { it.copy(appLock = true) }

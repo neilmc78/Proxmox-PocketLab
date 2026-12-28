@@ -42,6 +42,8 @@ class TerminalSession(
     /** Command to run instead of a login shell (e.g. `qm terminal 202`). */
     val command: String?,
     fg: Color, bg: Color,
+    /** tmux session to run in (and reattach to on reconnect); null for a plain shell. */
+    val tmuxName: String? = null,
 ) {
     val id: String = UUID.randomUUID().toString()
     private val _state = MutableStateFlow<TermState>(TermState.Connecting)
@@ -107,6 +109,7 @@ class TerminalSession(
                 val s = c.startSession()
                 s.allocatePTY("xterm-256color", cols, rows, 0, 0, emptyMap())
                 val input: java.io.InputStream
+                val command = tmuxName?.let { Tmux.wrap(it, command) } ?: command
                 if (command == null) {
                     val sh = s.startShell()
                     conn = Conn(c, { w, h -> sh.changeWindowDimensions(w, h, 0, 0) }, sh.outputStream)
@@ -136,14 +139,14 @@ class TerminalSession(
         }
     }
 
-    fun close() {
+    fun close(reason: String = "Disconnected") {
         generation.incrementAndGet()
         job?.cancel()
         val c = conn?.client
         conn = null
         // Closing the client unblocks the reader; do it off the main thread.
         if (c != null) Thread { runCatching { c.close() } }.apply { isDaemon = true }.start()
-        _state.update { if (it is TermState.Closed) it else TermState.Closed("Disconnected") }
+        _state.update { if (it is TermState.Closed) it else TermState.Closed(reason) }
     }
 
     /** Final teardown: connection, writer thread, and the emulator's native state. */
@@ -156,15 +159,43 @@ class TerminalSession(
     }
 }
 
+/**
+ * Runs a terminal inside tmux so it outlives the connection: reconnecting reattaches to the same
+ * session with everything still running. Falls back to the plain shell or command (with a note)
+ * where tmux isn't installed. Wrapped in sh -c so it works whatever the login shell is.
+ */
+object Tmux {
+    fun wrap(name: String, command: String?): String {
+        val run = command?.let { " " + q(it) } ?: ""
+        val fallback = command?.let { "exec sh -c " + q(it) } ?: "exec \"\${SHELL:-/bin/sh}\" -l"
+        val script = "if command -v tmux >/dev/null 2>&1; then exec tmux new-session -A -s ${q(name)}$run; " +
+            "else printf '%s\\r\\n' 'tmux is not installed here: this session ends if the connection drops (apt install tmux to keep it).'; $fallback; fi"
+        return "sh -c " + q(script)
+    }
+
+    /** "pocketlab-tkep2-console": letters, digits and dashes only (tmux treats . and : specially). */
+    fun baseName(title: String) =
+        "pocketlab-" + title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "shell" }
+
+    private fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
+}
+
 object TerminalSessions {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _sessions = MutableStateFlow<List<TerminalSession>>(emptyList())
     val sessions: StateFlow<List<TerminalSession>> = _sessions.asStateFlow()
 
-    fun open(title: String, host: SshHost, keys: List<SshKey>, command: String?, fg: Color, bg: Color): TerminalSession {
-        val s = TerminalSession(title, host, keys, command, fg, bg)
+    fun open(title: String, host: SshHost, keys: List<SshKey>, command: String?, fg: Color, bg: Color, tmux: Boolean = false): TerminalSession {
+        // Same target opened twice in the app: a second tmux session, not a mirror of the first.
+        // After the app restarts, the first one opened takes the plain name back and reattaches.
+        val tmuxName = if (!tmux) null else Tmux.baseName(title).let { base ->
+            val taken = _sessions.value.mapNotNull { it.tmuxName }.toSet()
+            generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base-$it" }.first { it !in taken }
+        }
+        val s = TerminalSession(title, host, keys, command, fg, bg, tmuxName)
         _sessions.update { it + s }
         s.connect(scope)
+        KeepAlive.sync(_sessions.value.size)
         return s
     }
 
@@ -173,7 +204,50 @@ object TerminalSessions {
     fun get(id: String) = _sessions.value.firstOrNull { it.id == id }
 
     fun close(id: String) {
+        timedOut -= id
         _sessions.value.firstOrNull { it.id == id }?.dispose()
         _sessions.update { list -> list.filterNot { it.id == id } }
+        KeepAlive.sync(_sessions.value.size)
     }
+
+    fun closeAll() = _sessions.value.map { it.id }.forEach(::close)
+
+    @Volatile private var timeoutJob: Job? = null
+    /** Sessions the background timeout disconnected: they reconnect when the app comes back. */
+    private val timedOut = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * The app went to the background: after [minutes] (0 = never), disconnect every open terminal
+     * and stop the keep-alive service. With tmux the shells keep running on the server.
+     */
+    fun wentToBackground(minutes: Int) {
+        timeoutJob?.cancel()
+        if (minutes <= 0 || _sessions.value.isEmpty()) return
+        timeoutJob = scope.launch {
+            kotlinx.coroutines.delay(minutes * 60_000L)
+            disconnectForTimeout(minutes)
+        }
+    }
+
+    internal fun disconnectForTimeout(minutes: Int) {
+        _sessions.value.forEach { s ->
+            if (s.state.value !is TermState.Closed) {
+                timedOut += s.id
+                s.close("Disconnected after $minutes min in the background")
+            }
+        }
+        KeepAlive.sync(0)
+    }
+
+    /** Back in the app: cancel the timer, and reconnect what it disconnected. */
+    fun cameToForeground() {
+        timeoutJob?.cancel()
+        timeoutJob = null
+        val again = synchronized(timedOut) { timedOut.toList().also { timedOut.clear() } }
+        again.forEach { id -> get(id)?.let(::reconnect) }
+        if (again.isNotEmpty()) KeepAlive.sync(_sessions.value.size)
+    }
+
+    /** Starts or updates the keep-alive notification; set by the app (none in unit tests). */
+    object KeepAlive { @Volatile var sync: (Int) -> Unit = {} }
 }
