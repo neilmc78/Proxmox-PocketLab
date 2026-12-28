@@ -133,6 +133,12 @@ fun GuideScreen() {
                 "In a VM: add the VM as its own SSH host (install the key in the VM too), named like the VM, with Docker on. One per VM.") {
             Go("Workloads") { nav.navigate(Routes.workloads()) }
         }
+        Step(5, "Tailscale (optional)",
+            "Skip this if you only use Pocketlab at home: without Tailscale everything works on your own network, nothing to install. " +
+                "To reach your lab when you're out: put Tailscale on the phone and the machines, then give Pocketlab their Tailscale addresses. " +
+                "Proxmox cluster and SSH host: the Tailscale address field when you edit them. " +
+                "Each LXC or VM with its own SSH host: tag it in Proxmox with its Tailscale IP (the guest's Summary → Tags, e.g. 100.101.102.103); " +
+                "an untagged one is only reached at home. Settings → Tailscale routing picks which address goes first.")
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -187,7 +193,9 @@ fun SettingsScreen() {
                         dev.pocketlab.net.TailscaleMode.AUTO -> "Home address first; if it doesn't answer within a few seconds, the Tailscale address. Works with Tailscale off at home or work, and on when you're out."
                         dev.pocketlab.net.TailscaleMode.TAILSCALE -> "Tailscale addresses first, home as a fallback. For when you're out with Tailscale on."
                     }, color = t.textDim, style = MaterialTheme.typography.bodySmall)
-                    Text("Tailscale addresses: set on each Proxmox cluster and SSH host, or tag an LXC with its Tailscale IP (e.g. 100.101.102.103) and its SSH host uses it.",
+                    Text("Optional: without Tailscale, everything works on your home network and these settings don't matter. " +
+                        "Tailscale addresses: set on each Proxmox cluster and SSH host. For an LXC or VM, tag it in Proxmox with its Tailscale IP " +
+                        "(e.g. 100.101.102.103) and its SSH host uses it; untagged ones are only reached at home.",
                         color = t.textDim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
                 }
             }
