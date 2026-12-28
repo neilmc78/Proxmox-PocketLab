@@ -310,6 +310,17 @@ class ReviewFixesTest {
         assertNull(s.cpu); assertNull(s.memTotal); assertNull(s.uptimeSec); assertNull(s.load); assertNull(s.memFraction)
         val ok = HostStatsProbe.parse(listOf("cpu  10 0 10 80 0 0 0", "cpu  20 0 20 160 0 0 0", "MemTotal: 1000 kB", "MemAvailable: 250 kB", "uptime 123.4", "load 0.1 0.2 0.3"))
         assertEquals(0.2, ok.cpu!!, 1e-9); assertEquals(0.75, ok.memFraction!!, 1e-9); assertEquals(123L, ok.uptimeSec); assertEquals("0.1 0.2 0.3", ok.load)
+        assertNull(s.tmux)                                                   // not reported: unknown, no nagging
+        assertEquals(false, HostStatsProbe.parse(listOf("tmux 0")).tmux)
+        assertEquals(true, HostStatsProbe.parse(listOf("tmux 1")).tmux)
+    }
+
+    @Test fun tmuxInstallCommand() {
+        val root = dev.pocketlab.ssh.Tmux.installCommand(root = true)
+        val user = dev.pocketlab.ssh.Tmux.installCommand(root = false)
+        assertTrue(root.startsWith("sh -c '")); assertFalse(root.contains("sudo"))
+        assertTrue(root.contains("env DEBIAN_FRONTEND=noninteractive apt-get install -y tmux"))
+        assertTrue(user.contains("sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y tmux"))   // never waits for a password
     }
 
     @Test fun nodeConsoleNeverGoesToAnotherClustersNode() {

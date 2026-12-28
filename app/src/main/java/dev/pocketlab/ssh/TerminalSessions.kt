@@ -173,6 +173,22 @@ object Tmux {
         return "sh -c " + q(script)
     }
 
+    /**
+     * Installs tmux with whichever package manager the host has (apt on Proxmox), through sudo -n
+     * when not root. Tries without refreshing the package lists first: on a Proxmox node without a
+     * subscription the enterprise repo makes `apt-get update` complain even when the rest works.
+     */
+    fun installCommand(root: Boolean): String {
+        // sudo drops the environment, so the non-interactive flag goes on the command itself.
+        val s = if (root) "env DEBIAN_FRONTEND=noninteractive " else "sudo -n env DEBIAN_FRONTEND=noninteractive "
+        val script =
+            "if command -v apt-get >/dev/null 2>&1; then ${s}apt-get install -y tmux || { ${s}apt-get update; ${s}apt-get install -y tmux; }; " +
+            "elif command -v dnf >/dev/null 2>&1; then ${s}dnf install -y tmux; " +
+            "elif command -v apk >/dev/null 2>&1; then ${s}apk add tmux; " +
+            "else echo 'No apt, dnf or apk here: install tmux by hand.' >&2; exit 1; fi"
+        return "sh -c " + q(script)
+    }
+
     /** "pocketlab-tkep2-console": letters, digits and dashes only (tmux treats . and : specially). */
     fun baseName(title: String) =
         "pocketlab-" + title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "shell" }
