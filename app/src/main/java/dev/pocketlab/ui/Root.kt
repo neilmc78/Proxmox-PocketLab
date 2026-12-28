@@ -131,6 +131,17 @@ fun PocketlabRoot(startRoute: String = "overview", poll: Boolean = true, openRou
         }
     }
 
+    // Background alerts are on by default: ask once for permission to show them.
+    if (poll && android.os.Build.VERSION.SDK_INT >= 33) {
+        val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+        val ctx0 = androidx.compose.ui.platform.LocalContext.current
+        LaunchedEffect(Unit) {
+            if (lab.config.backgroundAlerts && !dev.pocketlab.alerts.Alerts.hasPermission(ctx0))
+                askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     // Once a day at most, and only if allowed in Settings.
     val ctx = androidx.compose.ui.platform.LocalContext.current
     if (poll) LaunchedEffect(Unit) {
