@@ -356,6 +356,17 @@ class ProxmoxClient(private val cluster: ProxmoxCluster) {
         return call("POST", "/nodes/${enc(g.node)}/vzdump", form).jsonPrimitive()
     }
 
+    /** The lowest unused guest ID in the cluster. */
+    suspend fun nextVmid(): Int = call("GET", "/cluster/nextid").jsonPrimitive().trim('"').toInt()
+
+    /**
+     * Restores [b] onto [g]'s node: over [g] itself ([replace], Proxmox refuses while it runs), or as a
+     * new guest [vmid] with fresh MAC addresses. Disks go back to the storages they were on. Returns the
+     * task's UPID. The restored guest is not started.
+     */
+    suspend fun restore(g: PveGuest, b: PveBackup, vmid: Int, replace: Boolean): String =
+        call("POST", "/nodes/${enc(g.node)}/${g.type.api}", restoreForm(g.type, b.volid, vmid, replace)).jsonPrimitive()
+
     /** A task's state: null while it runs, else its exit status ("OK", or the error). */
     suspend fun taskExit(node: String, upid: String): String? {
         val st = call("GET", "/nodes/${enc(node)}/tasks/${enc(upid)}/status").jsonObject
@@ -379,3 +390,10 @@ private fun JsonObject.dbl(k: String): Double = dblOrNull(k) ?: 0.0
 private fun JsonObject.dblOrNull(k: String): Double? = (this[k] as? JsonPrimitive)?.doubleOrNull
 private fun JsonObject.lng(k: String): Long = (this[k] as? JsonPrimitive)?.let { it.longOrNull ?: it.doubleOrNull?.toLong() } ?: 0L
 @Suppress("unused") private fun JsonElement.arr(): JsonArray = jsonArray
+
+/** The create-call form that restores [volid] (VMs take it as archive, containers as ostemplate + restore). */
+internal fun restoreForm(type: GuestType, volid: String, vmid: Int, replace: Boolean): Map<String, String> = buildMap {
+    put("vmid", vmid.toString())
+    if (type == GuestType.LXC) { put("ostemplate", volid); put("restore", "1") } else put("archive", volid)
+    if (replace) put("force", "1") else put("unique", "1")
+}

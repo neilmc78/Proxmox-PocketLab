@@ -86,6 +86,9 @@ object BackupRules {
     }
 
     /** Commands that give the app's token what "Back up now" needs. */
+    /** Restoring as a new guest also needs VM.Allocate, which lets the token create and delete guests. */
+    fun restoreNewFix(): String = "pveum role modify PocketlabPower --append 1 --privs VM.Allocate"
+
     fun permissionFix(tokenId: String): String {
         val user = tokenId.substringBefore('!')
         return "pveum role modify PocketlabPower --append 1 --privs VM.Backup\n" +
@@ -101,6 +104,20 @@ data class BackupRun(
     val storage: String,
     /** Millis. */
     val started: Long,
+    /** Null while running; then "OK" or Proxmox's error. */
+    val exit: String? = null,
+) {
+    val ok get() = exit == "OK" || exit?.startsWith("WARNINGS") == true
+}
+
+/** A restore started from this phone, followed until it finishes. */
+data class RestoreRun(
+    val upid: String,
+    /** Unix seconds: the backup's time, to say which one. */
+    val backupTime: Long,
+    /** The guest ID restored to: the same guest when [replace], else a new one. */
+    val vmid: Int,
+    val replace: Boolean,
     /** Null while running; then "OK" or Proxmox's error. */
     val exit: String? = null,
 ) {

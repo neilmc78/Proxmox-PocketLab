@@ -40,6 +40,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -527,6 +528,21 @@ class UiSmokeTest {
         compose.onNodeWithText("Back up to local").assertExists()
         compose.onNodeWithText("nas").performClick()
         compose.onNodeWithText("Back up to nas").assertExists()
+    }
+
+    /** Backups and snapshots say what each is; a backup opens the restore sheet, which won't replace a running guest. */
+    @Test fun restoreBackup() {
+        withBackups()
+        shoot("3f-guest-backups-explained", open = Routes.guest("c1", "pve2", "lxc", 301))
+        compose.onNodeWithText(dev.pocketlab.ui.screens.BACKUPS_EXPLAINED).assertExists()
+        compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Restore"))
+        compose.onNodeWithText("Restore").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        snap("3g-restore-sheet")
+        compose.onNodeWithText("Shut pihole down first", substring = true).assertExists()
+        compose.onNodeWithText("Replace pihole…").assertIsNotEnabled()
+        compose.onNodeWithText("As a new guest").performClick()
+        compose.onNodeWithText("Restore as a new guest").assertIsEnabled()
     }
 
     @Test fun fullStorageNeedsAttention() {
