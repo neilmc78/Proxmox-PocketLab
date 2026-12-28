@@ -205,6 +205,11 @@ class Lab(val store: SecureStore) {
         } finally { updatesLoading.remove(hostId) }
     }
 
+    /** [refreshBackups], unless they were loaded within the last few minutes. */
+    suspend fun refreshBackupsIfStale(clusterId: String) {
+        if (System.currentTimeMillis() - (_snap.value.backups[clusterId]?.loadedAt ?: 0) > BACKUP_REFRESH_MS) refreshBackups(clusterId)
+    }
+
     suspend fun refreshBackups(clusterId: String) {
         val cl = config.clusters.firstOrNull { it.id == clusterId } ?: return
         val nodes = _snap.value.clusters[clusterId]?.nodes?.filter { it.online }?.map { it.name }.orEmpty()

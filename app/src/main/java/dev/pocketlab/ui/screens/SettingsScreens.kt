@@ -257,6 +257,8 @@ fun SettingsScreen() {
             }
             SectionTitle("Settings backup")
             LabCard { SettingsBackupRows() }
+            SectionTitle("Alerts")
+            AlertsCard()
             SectionTitle("Updates")
             UpdatesCard()
             SectionTitle("About")
@@ -500,6 +502,41 @@ fun UpdatesCard() {
             }
             Spacer(Modifier.width(12.dp))
             androidx.compose.material3.Switch(cfg.checkUpdates, onCheckedChange = { on -> lab.store.update { it.copy(checkUpdates = on) } })
+        }
+    }
+}
+
+/** Settings → Alerts: notify new problems while the app is closed. */
+@Composable
+fun AlertsCard() {
+    val t = LocalTones.current
+    val ctx = LocalContext.current
+    val cfg = labConfig()
+    var granted by remember { mutableStateOf(dev.pocketlab.alerts.Alerts.hasPermission(ctx)) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> granted = ok }
+    LabCard {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Background alerts")
+                Text("Every 15 minutes while the app is closed, checks your lab and notifies anything new under Needs attention: " +
+                    "a node offline, a failed or missing backup, a disk or storage filling up, a host unreachable. Each problem once.",
+                    color = t.textDim, style = MaterialTheme.typography.bodySmall)
+                if (cfg.backgroundAlerts && !granted) Text("Notifications are off for Pocketlab: allow them to get alerts.",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.width(12.dp))
+            androidx.compose.material3.Switch(cfg.backgroundAlerts, onCheckedChange = { on ->
+                lab.store.update { it.copy(backgroundAlerts = on) }
+                dev.pocketlab.alerts.Alerts.sync(ctx, on)
+                if (on && !granted && android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            })
+        }
+        if (cfg.backgroundAlerts && !granted && android.os.Build.VERSION.SDK_INT >= 33) {
+            Divider()
+            TextButton(onClick = { ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) }, Modifier.padding(horizontal = 8.dp)) {
+                Text("Allow notifications")
+            }
         }
     }
 }
