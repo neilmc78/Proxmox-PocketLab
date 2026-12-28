@@ -474,18 +474,14 @@ fun UpdatesCard() {
                 else -> "Installed: $current" to t.textDim
             }
             Text(line, color = color)
-            val avail = state as? dev.pocketlab.data.Updates.State.Available
-            avail?.latest?.apkUrl?.let { apk ->
-                Button(onClick = { uri.openUri(apk) }, Modifier.fillMaxWidth()) { Text("Download ${avail.latest.apkName ?: "APK"}") }
-                Text("Opens in your browser; tap the download to install over this version. Your settings are kept.",
-                    color = t.textDim, style = MaterialTheme.typography.bodySmall)
-            }
+            // Check now on the left, always; the download only when there's something newer.
+            val avail = (state as? dev.pocketlab.data.Updates.State.Available)?.latest
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { uri.openUri((state as? dev.pocketlab.data.Updates.State.Available)?.latest?.url ?: dev.pocketlab.data.Updates.LATEST_URL) }) {
-                    Text("Latest release")
-                }
                 OutlinedButton(enabled = state !is dev.pocketlab.data.Updates.State.Checking, onClick = { check() }) { Text("Check now") }
+                if (avail != null) Button(onClick = { uri.openUri(avail.apkUrl ?: avail.url) }) { Text("Download ${avail.version}") }
             }
+            if (avail != null) Text("Opens in your browser; tap the download to install over this version. Your settings are kept.",
+                color = t.textDim, style = MaterialTheme.typography.bodySmall)
         }
         Divider()
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {

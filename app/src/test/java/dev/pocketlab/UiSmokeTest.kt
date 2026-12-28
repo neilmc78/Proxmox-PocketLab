@@ -337,8 +337,15 @@ class UiSmokeTest {
             compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Check now"))
             snap("7f-settings-update")
             compose.onNodeWithText("Pocketlab 9.9.9 is available", substring = true).assertExists()
-            compose.onNodeWithText("Download pocketlab-9.9.9-arm64-v8a.apk").assertExists()
-            compose.onNodeWithText("Latest release").assertExists()
+            compose.onNodeWithText("Download 9.9.9").assertExists()
+            compose.onNodeWithText("Check now").assertExists()
+            compose.onNodeWithText("Latest release").assertDoesNotExist()
+            // Same version: no download button at all.
+            dev.pocketlab.data.Updates.setForTest(dev.pocketlab.data.Updates.State.UpToDate(dev.pocketlab.data.Updates.Release(
+                "9.9.9", "https://github.com/neilmc78/Proxmox-PocketLab/releases/tag/v9.9.9", null, null)))
+            compose.waitForIdle()
+            compose.onNodeWithText("Download", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("Check now").assertExists()
             assertTrue(lab.config.checkUpdates)
         } finally {
             dev.pocketlab.data.Updates.setForTest(dev.pocketlab.data.Updates.State.Unknown)
