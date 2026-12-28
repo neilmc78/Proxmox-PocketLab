@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Pocketlab</string>
+    <string name="widget_label">Lab status</string>
+    <string name="widget_description">Problems, hosts up and guests running, at a glance</string>
 </resources>

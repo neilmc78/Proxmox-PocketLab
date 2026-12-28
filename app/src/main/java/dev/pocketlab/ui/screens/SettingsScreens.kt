@@ -520,7 +520,8 @@ fun AlertsCard() {
             Column(Modifier.weight(1f)) {
                 Text("Background alerts")
                 Text("Every 15 minutes while the app is closed, checks your lab and notifies anything new under Needs attention: " +
-                    "a node offline, a failed or missing backup, a disk or storage filling up, a host unreachable. Each problem once.",
+                    "a node offline, a failed or missing backup, a disk or storage filling up, a host unreachable. Each problem once. " +
+                    "The home screen widget (long-press your home screen → Widgets → Pocketlab) uses the same check, alerts on or off.",
                     color = t.textDim, style = MaterialTheme.typography.bodySmall)
                 if (cfg.backgroundAlerts && !granted) Text("Notifications are off for Pocketlab: allow them to get alerts.",
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

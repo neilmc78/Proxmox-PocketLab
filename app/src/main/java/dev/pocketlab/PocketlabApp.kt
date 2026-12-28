@@ -4,6 +4,7 @@ import android.app.Application
 import dev.pocketlab.data.Lab
 import dev.pocketlab.data.SecureStore
 import dev.pocketlab.ssh.SlimCryptoProvider
+import kotlinx.coroutines.launch
 
 class PocketlabApp : Application() {
     lateinit var lab: Lab
@@ -16,6 +17,10 @@ class PocketlabApp : Application() {
         instance = this
         dev.pocketlab.ssh.TerminalSessions.KeepAlive.sync = { n -> dev.pocketlab.ssh.KeepAliveService.sync(this, n) }
         dev.pocketlab.alerts.Alerts.sync(this, lab.store.config.value.backgroundAlerts)
+        // The widget follows the app's own refreshes while it's open.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
+            lab.snapshot.collect { snap -> if (!snap.refreshing) runCatching { dev.pocketlab.widget.StatusWidget.update(this@PocketlabApp, lab.config, snap) } }
+        }
         dev.pocketlab.security.AppLock.start(lab.store.config.value.appLock)
         dev.pocketlab.net.Reach.mode = { lab.store.config.value.tailscale }
         dev.pocketlab.net.Reach.tagged = {
