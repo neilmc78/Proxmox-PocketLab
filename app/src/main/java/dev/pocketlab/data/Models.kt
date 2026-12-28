@@ -135,6 +135,8 @@ data class AppConfig(
     val terminalTimeoutMin: Int = 5,
     /** Look for a newer release on GitHub once a day. */
     val checkUpdates: Boolean = true,
+    /** Notify new problems (node offline, failed backup, disk filling up) while the app is closed. */
+    val backgroundAlerts: Boolean = true,
     /** Terminal quick commands, in the order shown. */
     val snippets: List<Snippet> = Snippet.starters(),
 ) {
