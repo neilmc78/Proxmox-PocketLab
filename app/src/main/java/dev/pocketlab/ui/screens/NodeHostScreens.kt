@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import dev.pocketlab.ui.components.TopBar
 import dev.pocketlab.ui.components.TrustDialog
 import dev.pocketlab.ui.components.UsageBar
@@ -126,7 +128,9 @@ fun NodeScreen(clusterId: String, nodeName: String) {
             Spacer(Modifier.height(12.dp))
             if (sshHost != null) Button(onClick = { openTerminal(nav, t, nodeName, sshHost) }, Modifier.fillMaxWidth()) {
                 Icon(Icons.Outlined.Terminal, null); Text("  Node shell (${sshHost.username}@${sshHost.address})")
-            } else OutlinedButton(onClick = { nav.navigate(Routes.editHost()) }, Modifier.fillMaxWidth()) {
+            }
+            if (sshHost != null) TmuxMissingCard(sshHost)
+            if (sshHost == null) OutlinedButton(onClick = { nav.navigate(Routes.editHost()) }, Modifier.fillMaxWidth()) {
                 Text("Add an SSH host for this node to get a shell")
             }
         }
@@ -224,6 +228,7 @@ fun HostScreen(hostId: String) {
             if (st?.error != null && st.hostKey == null) ErrorCard(st.error)
             Spacer(Modifier.height(12.dp))
             Button(onClick = { openTerminal(nav, t, host.name, host) }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Terminal, null); Text("  Open terminal") }
+            TmuxMissingCard(host)
         }
         if (host.dockerEnabled) item {
             SectionTitle("Containers")
@@ -241,3 +246,60 @@ fun HostScreen(hostId: String) {
     }
 }
 
+/**
+ * Installs tmux on SSH hosts, outside any screen, so leaving the page doesn't cut off apt halfway.
+ * [state]: host id → null while installing, or the failure text.
+ */
+object TmuxInstall {
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    val state = kotlinx.coroutines.flow.MutableStateFlow<Map<String, String?>>(emptyMap())
+
+    fun start(host: dev.pocketlab.data.SshHost, onDone: suspend (Boolean) -> Unit) {
+        if (state.value.containsKey(host.id) && state.value[host.id] == null) return
+        state.value = state.value + (host.id to null)
+        scope.launch {
+            val root = host.username == "root"
+            val r = runCatching { dev.pocketlab.ssh.SshPool.exec(host, lab.config.keys, dev.pocketlab.ssh.Tmux.installCommand(root), timeoutSec = 300) }
+            val ok = r.getOrNull()?.exit == 0
+            if (ok) {
+                runCatching { lab.refreshHost(host.id) }
+                state.value = state.value - host.id
+            } else {
+                val why = r.exceptionOrNull()?.message
+                    ?: r.getOrNull()?.let { (it.stderr.ifBlank { it.stdout }).lines().filter { l -> l.isNotBlank() }.takeLast(3).joinToString("\n") }
+                state.value = state.value + (host.id to "Couldn't install it" + (why?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ".") +
+                    (if (root) " Or run on the host: apt install tmux" else " A non-root user needs passwordless sudo, or run: sudo apt install tmux"))
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { runCatching { onDone(ok) } }
+        }
+    }
+}
+
+/**
+ * "tmux isn't on this host", with a button that installs it over SSH. Shown only when keeping
+ * sessions with tmux is on and the last stats check found it missing.
+ */
+@Composable
+internal fun TmuxMissingCard(host: dev.pocketlab.data.SshHost) {
+    val t = LocalTones.current
+    val snackbar = dev.pocketlab.ui.LocalSnackbar.current
+    val cfg = labConfig()
+    val missing = labSnapshot().hosts[host.id]?.stats?.tmux == false
+    val installs by TmuxInstall.state.collectAsState()
+    val busy = installs.containsKey(host.id) && installs[host.id] == null
+    val failed = installs[host.id]
+    if (!cfg.useTmux || (!missing && !busy && failed == null)) return
+    Spacer(Modifier.height(12.dp))
+    LabCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("tmux isn't installed", fontWeight = FontWeight.SemiBold)
+            Text("Without it, a terminal on ${host.name} (and any LXC or VM console opened through it) ends when the connection drops. " +
+                "With it, Reconnect picks up where you were.",
+                color = t.textDim, style = MaterialTheme.typography.bodySmall)
+            failed?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Button(enabled = !busy, onClick = {
+                TmuxInstall.start(host) { ok -> if (ok) snackbar.showSnackbar("tmux installed on ${host.name}") }
+            }) { Text(if (busy) "Installing…" else "Install tmux") }
+        }
+    }
+}

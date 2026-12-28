@@ -123,7 +123,9 @@ fun GuideScreen() {
         Step(3, "Add the node as an SSH host",
             "Address: the node's IP, user root, your key. The Proxmox node is picked for you. Test and save, check the fingerprint " +
                 "against ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub on the node, then Trust. " +
-                "You get the node shell and a console for every VM and LXC.") {
+                "You get the node shell and a console for every VM and LXC. " +
+                "If the node page says tmux isn't installed, tap Install tmux: then a dropped connection doesn't lose your shell, " +
+                "and LXC consoles are covered too (tmux runs on the node).") {
             Go("Add SSH host") { nav.navigate(Routes.editHost()) }
         }
         Step(4, "Docker",

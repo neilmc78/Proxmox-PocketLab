@@ -4,7 +4,9 @@ import dev.pocketlab.data.SshHost
 import dev.pocketlab.data.SshKey
 
 /** Any field can be null: hosts without /proc (BSD, busybox variants) still connect and list Docker. */
-data class HostStats(val cpu: Double?, val memUsed: Long?, val memTotal: Long?, val uptimeSec: Long?, val load: String?) {
+data class HostStats(val cpu: Double?, val memUsed: Long?, val memTotal: Long?, val uptimeSec: Long?, val load: String?,
+                     /** Whether tmux is on the host (null: not known). */
+                     val tmux: Boolean? = null) {
     val memFraction: Double? get() = if (memUsed != null && memTotal != null && memTotal > 0) memUsed.toDouble() / memTotal else null
 }
 
@@ -12,7 +14,8 @@ object HostStatsProbe {
     private const val SCRIPT =
         "head -1 /proc/stat; sleep 0.5; head -1 /proc/stat; " +
             "grep -E '^(MemTotal|MemAvailable):' /proc/meminfo; echo \"uptime \$(cut -d' ' -f1 /proc/uptime)\"; " +
-            "echo \"load \$(cut -d' ' -f1-3 /proc/loadavg)\""
+            "echo \"load \$(cut -d' ' -f1-3 /proc/loadavg)\"; " +
+            "if command -v tmux >/dev/null 2>&1; then echo 'tmux 1'; else echo 'tmux 0'; fi"
 
     suspend fun probe(host: SshHost, keys: List<SshKey>): HostStats {
         val lines = SshPool.exec(host, keys, SCRIPT, 10).stdout.lines()
@@ -32,6 +35,7 @@ object HostStatsProbe {
         val avail = kb("MemAvailable:")
         val uptime = lines.firstOrNull { it.startsWith("uptime ") }?.removePrefix("uptime ")?.toDoubleOrNull()?.toLong()
         val load = lines.firstOrNull { it.startsWith("load ") }?.removePrefix("load ")?.takeIf { it.isNotBlank() }
-        return HostStats(cpu, if (total != null && avail != null) total - avail else null, total, uptime, load)
+        val tmux = when (lines.firstOrNull { it.startsWith("tmux ") }?.trim()) { "tmux 1" -> true; "tmux 0" -> false; else -> null }
+        return HostStats(cpu, if (total != null && avail != null) total - avail else null, total, uptime, load, tmux)
     }
 }
