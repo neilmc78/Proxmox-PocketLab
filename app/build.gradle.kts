@@ -106,7 +106,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.biometric:biometric:1.4.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
@@ -116,10 +116,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
-    implementation("com.hierynomus:sshj:0.41.2")
+    implementation("com.hierynomus:sshj:0.50.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
-    implementation("org.connectbot:termlib:0.4.0")
+    implementation("org.connectbot:termlib:0.5.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
